@@ -1,0 +1,15 @@
+{
+  "name": "libdeflate",
+  "version": "1.27",
+  "tag": "v1.27",
+  "git_commit": "d168ceba9e89e6db03f463dfb0b05e1cf5dd2cf3",
+  "source_url": "https://codeload.github.com/ebiggers/libdeflate/tar.gz/refs/tags/v1.27",
+  "release_url": "https://github.com/ebiggers/libdeflate/releases/tag/v1.27",
+  "archive": "libdeflate-v1.27.tar.gz",
+  "archive_bytes": 255280,
+  "archive_sha256": "ba2050017be82bac2b18b0bb0e27f1991fc2365cbe5ad5582e05371c617ab1cb",
+  "license": "MIT",
+  "upstream_license_sha256": "4ad69099cb4374836fd27583d9991e2838cd86b6e4666ab26b2d32582c91e73a",
+  "unmodified_upstream": true,
+  "scope": "static, decompression only; zlib-wrapped PNG IDAT. BOWS retains the v3 backend."
+}

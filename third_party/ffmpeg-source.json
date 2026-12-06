@@ -1,0 +1,39 @@
+{
+  "upstream": "FFmpeg",
+  "version": "6.1.1",
+  "archive_url": "https://ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz",
+  "archive_sha256": "8684f4b00f94b85461884c3719382f1261f0d9eb3d59640a1f4ac0873616f968",
+  "archive_bytes": 10458600,
+  "license": "LGPL-2.1-or-later",
+  "dependency_scope": "optional external libavformat/libavcodec/libavutil/libswscale/libswresample",
+  "selected_configuration": [
+    "--disable-everything",
+    "--disable-programs",
+    "--disable-doc",
+    "--disable-network",
+    "--disable-autodetect",
+    "--disable-gpl",
+    "--disable-nonfree",
+    "--disable-x86asm",
+    "--enable-shared",
+    "--disable-static",
+    "--disable-avdevice",
+    "--disable-avfilter",
+    "--disable-postproc",
+    "--enable-avcodec",
+    "--enable-avformat",
+    "--enable-avutil",
+    "--enable-swscale",
+    "--enable-swresample",
+    "--enable-demuxer=ogg,mov,asf",
+    "--enable-parser=h264,hevc,mpeg4video,aac,vorbis,vc1",
+    "--enable-decoder=theora,h264,hevc,mpeg4,aac,vorbis,opus,pcm_s16le,wmv3,wmav2,wmalossless,wmapro",
+    "--extra-cflags=-O2"
+  ],
+  "implementation_bodies_vendored": false,
+  "notices": {
+    "COPYING.LGPLv2.1": "b634ab5640e258563c536e658cad87080553df6f34f62269a21d554844e58bfe",
+    "LICENSE.md": "cb48bf09a11f5fb576cddb0431c8f5ed0a60157a9ec942adffc13907cbe083f2"
+  },
+  "release_policy": "matching LGPL library/source/notice obligations remain; development distro FFmpeg is not the selected release dependency"
+}

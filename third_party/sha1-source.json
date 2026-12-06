@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "name": "vog/sha1",
+  "commit": "3f8a4aa032d144309d00dbfe972906a49b3631b9",
+  "repository": "https://github.com/vog/sha1",
+  "license": "Public Domain, as stated by upstream in README.org and sha1.hpp; original author notices retained",
+  "scope": "legacy PF8 index-derived XOR, portable script logical-program identities, portable audio source/PCM consistency identities and versioned slot integrity checks; not authentication, password storage or a secure cryptographic recommendation",
+  "files": [
+    {
+      "path": "sha1.hpp",
+      "bytes": 8826,
+      "sha256": "46eaf0db09f93ca960080906210974c9b8667fd570fdbd89571e723731e43540"
+    },
+    {
+      "path": "README.org",
+      "bytes": 740,
+      "sha256": "87cf4ac7ee4f5c8837fae17f7b3c4d1ca322bc1de75c12f1961561227ff889c2"
+    }
+  ]
+}

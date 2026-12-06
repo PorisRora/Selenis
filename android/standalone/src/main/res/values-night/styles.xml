@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Selenis.Launcher" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/selenis_player_bg</item>
+        <item name="android:colorPrimary">@color/selenis_moon_ivory</item>
+        <item name="android:colorPrimaryDark">@color/selenis_player_bg</item>
+        <item name="android:colorAccent">@color/selenis_sage</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

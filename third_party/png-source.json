@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "repository": "lvandeve/lodepng",
+  "commit": "ff206aa97444bd39fad60ebaae7a959c2b88ba83",
+  "version": "20261001",
+  "license": "upstream zlib-style license; complete original author notices retained in both files",
+  "scope": "unchanged upstream PNG inspection and encoding library, including zlib codec; disk API disabled; no game data or GPU rendering",
+  "files": [
+    {"path": "lodepng.h", "bytes": 108843, "sha256": "276479a13247c6ed324132f5bee5ad8d8b1f4c04077736f24f8d179ef71682fd"},
+    {"path": "lodepng.cpp", "bytes": 311748, "sha256": "3b88f84b56c78e4b50f533b84973ebfc50ec8d5978298088a00f7c7b1b3a06f8"}
+  ]
+}

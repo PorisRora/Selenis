@@ -1,0 +1,282 @@
+{
+  "Selenis": {
+    "version": "1.0.0",
+    "license": "GPL-3.0-or-later",
+    "linkage": "project library",
+    "upstream": "local project",
+    "notices": [
+      "project/Selenis-GPL-3.0.txt"
+    ]
+  },
+  "Serica": {
+    "version": "1.0.0",
+    "license": "GPL-3.0-or-later",
+    "linkage": "project library",
+    "upstream": "local project",
+    "notices": [
+      "project/Serica-GPL-3.0.txt"
+    ]
+  },
+  "Lua": {
+    "version": "5.1.5",
+    "license": "MIT",
+    "linkage": "static",
+    "upstream": "https://www.lua.org/ftp/lua-5.1.5.tar.gz",
+    "notices": [
+      "embedded/Lua-5.1.5.txt"
+    ],
+    "source_commit": null,
+    "source_manifest_sha256": "c4b8ac693e58327af2490e0d6913cfe9645a3ea85866d15b6e32de1b9bd9df73"
+  },
+  "PEGTL": {
+    "version": "3.2.9",
+    "license": "MIT",
+    "linkage": "embedded headers",
+    "upstream": "https://github.com/taocpp/PEGTL",
+    "notices": [
+      "embedded/PEGTL-3.2.9.txt"
+    ],
+    "source_commit": "d59d07a84cd437e2047c8303387c274587698aa9",
+    "source_manifest_sha256": "e53d93e6ac4d544477fe8c2426b03ed5a45ada6b3c5ffa0c11a20aca74c1a253"
+  },
+  "stb_vorbis": {
+    "version": "1.22",
+    "license": "MIT (upstream alternative retained)",
+    "linkage": "static",
+    "upstream": "https://github.com/nothings/stb",
+    "notices": [
+      "embedded/stb_vorbis.txt"
+    ],
+    "source_commit": "2c980bb59875b0d32144a71867fbdebb2f77cd20",
+    "source_manifest_sha256": "730e59f14426d5b548aa0d7d7ef5874dd37fd72e2ce92985b7b6f5b60551f708"
+  },
+  "dr_wav": {
+    "version": "0.14.6",
+    "license": "MIT-0 (upstream alternative retained)",
+    "linkage": "embedded source",
+    "upstream": "https://github.com/mackron/dr_libs",
+    "notices": [
+      "embedded/dr_wav.txt"
+    ],
+    "source_commit": "019e75ba8e9ac47222dfb87671029812069f68dc",
+    "source_manifest_sha256": "adfd856fd1a6d42427179905ac37e7a82c5fce47ac62b88aadebb0d08f1d5e0d"
+  },
+  "vog/sha1": {
+    "version": "3f8a4aa032d144309d00dbfe972906a49b3631b9",
+    "license": "public domain dedication",
+    "linkage": "embedded source",
+    "upstream": "https://github.com/vog/sha1",
+    "notices": [
+      "embedded/sha1.txt",
+      "embedded/sha1-author.txt"
+    ],
+    "source_commit": "3f8a4aa032d144309d00dbfe972906a49b3631b9",
+    "source_manifest_sha256": "f2e20099bdd0fc4cefe87f1bb75840ec1c8915ba1bb23d1cf1298e99f43e40b9"
+  },
+  "LodePNG": {
+    "version": "20261001",
+    "license": "zlib-style (retained upstream text)",
+    "linkage": "embedded source",
+    "upstream": "https://github.com/lvandeve/lodepng/tree/ff206aa97444bd39fad60ebaae7a959c2b88ba83",
+    "notices": [
+      "embedded/LodePNG.txt",
+      "embedded/LodePNG-changes.txt"
+    ]
+  },
+  "libjpeg-turbo": {
+    "version": "2.1.5",
+    "license": "IJG / modified BSD / zlib (SIMD)",
+    "linkage": "static libjpeg.a",
+    "upstream": "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/tag/2.1.5",
+    "notices": [
+      "libjpeg-turbo/LICENSE.md",
+      "libjpeg-turbo/README.ijg",
+      "libjpeg-turbo/ARM-SIMD.txt"
+    ],
+    "source_sha256": "bc12bc9dce55300c6bf4342bc233bcc26bd38bf289eedf147360d731c668ddaf"
+  },
+  "FreeType": {
+    "version": "2.13.2",
+    "license": "FTL with upstream module notices",
+    "linkage": "static libfreetype.a",
+    "upstream": "https://download.savannah.gnu.org/releases/freetype/freetype-2.13.2.tar.xz",
+    "notices": [
+      "freetype/FTL.txt",
+      "freetype/LICENSE.txt",
+      "freetype/BDF.txt",
+      "freetype/PCF.txt",
+      "freetype/bundled-zlib-1.2.13.txt",
+      "freetype/fthash.txt",
+      "freetype/ft-hb.txt"
+    ],
+    "source_sha256": "12991c4e55c506dd7f9b765933e62fd2be2e06d421505d7950a132e4f1bb484d",
+    "compression": "FT_DISABLE_ZLIB=ON selects FreeType's internal zlib, system libpng and external HarfBuzz disabled"
+  },
+  "GNU libiconv": {
+    "version": "1.17",
+    "license": "LGPL-2.1-or-later",
+    "linkage": "dynamic libiconv.so",
+    "upstream": "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.17.tar.gz",
+    "notices": [
+      "libiconv/COPYING.LIB",
+      "libiconv/authors.txt",
+      "libiconv/localcharset.txt"
+    ],
+    "source_sha256": "8f74213b56238c85a50a5329f77e06198771e70dd9a739779f4c02f65d971313"
+  },
+  "FFmpeg": {
+    "version": "6.1.1",
+    "license": "LGPL-2.1-or-later",
+    "linkage": "five separate shared libraries",
+    "upstream": "https://ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz",
+    "notices": [
+      "ffmpeg/COPYING.LGPLv2.1",
+      "ffmpeg/LICENSE.md",
+      "ffmpeg/embedded-source-notices.txt"
+    ],
+    "source_sha256": "8684f4b00f94b85461884c3719382f1261f0d9eb3d59640a1f4ac0873616f968",
+    "shared_libraries": [
+      "libavcodec.so",
+      "libavformat.so",
+      "libavutil.so",
+      "libswresample.so",
+      "libswscale.so"
+    ],
+    "configured_features": [
+      "--disable-everything",
+      "--disable-programs",
+      "--disable-doc",
+      "--disable-network",
+      "--disable-autodetect",
+      "--disable-gpl",
+      "--disable-nonfree",
+      "--disable-x86asm",
+      "--enable-shared",
+      "--disable-static",
+      "--disable-avdevice",
+      "--disable-avfilter",
+      "--disable-postproc",
+      "--enable-avcodec",
+      "--enable-avformat",
+      "--enable-avutil",
+      "--enable-swscale",
+      "--enable-swresample",
+      "--enable-demuxer=ogg,mov,asf",
+      "--enable-parser=h264,hevc,mpeg4video,aac,vorbis,vc1",
+      "--enable-decoder=theora,h264,hevc,mpeg4,aac,vorbis,opus,pcm_s16le,wmv3,wmav2,wmalossless,wmapro",
+      "--extra-cflags=-O2"
+    ],
+    "enabled_components": {
+      "decoder": [
+        "aac",
+        "h263",
+        "h264",
+        "hevc",
+        "mpeg4",
+        "opus",
+        "pcm_s16le",
+        "theora",
+        "vc1",
+        "vorbis",
+        "vp3",
+        "wmalossless",
+        "wmapro",
+        "wmav2",
+        "wmv3"
+      ],
+      "demuxer": [
+        "asf",
+        "mov",
+        "ogg"
+      ],
+      "parser": [
+        "aac",
+        "h263",
+        "h264",
+        "hevc",
+        "mpeg4video",
+        "vc1",
+        "vorbis"
+      ],
+      "encoder": [],
+      "muxer": [],
+      "protocol": [],
+      "filter": [],
+      "hwaccel": []
+    }
+  },
+  "fast_float": {
+    "version": "3.9.0-1 (Debian development headers)",
+    "license": "MIT/Expat selected; Apache alternative retained",
+    "linkage": "embedded Android numeric conversion headers",
+    "upstream": "https://github.com/fastfloat/fast_float",
+    "notices": [
+      "embedded/fast_float.txt"
+    ],
+    "source_package_sha256": "3e07e2d8a52e770cfab058718d7d4d9f2fdd794b039c47fc720b6e1e8d619011"
+  },
+  "glslang": {
+    "version": "15.1.0",
+    "license": "upstream combined copyright and licenses",
+    "linkage": "static",
+    "upstream": "https://github.com/KhronosGroup/glslang",
+    "notices": [
+      "shader/glslang.txt"
+    ],
+    "source_sha256": "4bdcd8cdb330313f0d4deed7be527b0ac1c115ff272e492853a6e98add61b4bc"
+  },
+  "SPIRV-Tools": {
+    "version": "4d2f0b40bfe290dea6c6904dafdf7fd8328ba346",
+    "license": "Apache-2.0",
+    "linkage": "static",
+    "upstream": "https://github.com/KhronosGroup/SPIRV-Tools",
+    "notices": [
+      "shader/spirv-tools.txt",
+      "shader/spirv-tools-author.txt"
+    ],
+    "source_sha256": "41481a45441d92b2404aa06bdecbb0302f22636335be4e19023632c83fa89aa1"
+  },
+  "SPIRV-Headers": {
+    "version": "3f17b2af6784bfa2c5aa5dbb8e0e74a607dd8b3b",
+    "license": "upstream combined copyright and licenses",
+    "linkage": "embedded headers",
+    "upstream": "https://github.com/KhronosGroup/SPIRV-Headers",
+    "notices": [
+      "shader/spirv-headers.txt"
+    ],
+    "source_sha256": "2301e11e5c77213258d6863bf4e6c607a8c6431fa8336e98ac6a2131bd6284f8"
+  },
+  "SPIRV-Cross": {
+    "version": "sdk-1.3.239.0",
+    "license": "Apache-2.0",
+    "linkage": "static",
+    "upstream": "https://github.com/KhronosGroup/SPIRV-Cross",
+    "notices": [
+      "shader/spirv-cross.txt",
+      "shader/spirv-cross-author.txt"
+    ],
+    "source_sha256": "a1695022880e7ef3c2d407647f79876045dc2a3ed012753adc71ead5cc5178ba"
+  },
+  "Android NDK runtimes": {
+    "version": "28.0.13004108",
+    "license": "LLVM and component notices as distributed by the NDK",
+    "linkage": "dynamic libc++_shared.so; statically selected libunwind and compiler-rt builtins",
+    "upstream": "https://github.com/android/ndk/releases/tag/r28",
+    "notices": [
+      "android/Android-NDK.txt",
+      "android/Android-toolchain.txt"
+    ]
+  },
+  "libdeflate": {
+    "version": "1.27",
+    "license": "MIT",
+    "linkage": "statically linked PNG pixel decompression only",
+    "upstream": "https://github.com/ebiggers/libdeflate/releases/tag/v1.27",
+    "notices": [
+      "embedded/libdeflate-MIT.txt"
+    ],
+    "source_commit": "d168ceba9e89e6db03f463dfb0b05e1cf5dd2cf3",
+    "source_archive_url": "https://codeload.github.com/ebiggers/libdeflate/tar.gz/refs/tags/v1.27",
+    "source_sha256": "ba2050017be82bac2b18b0bb0e27f1991fc2365cbe5ad5582e05371c617ab1cb"
+  }
+}

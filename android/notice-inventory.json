@@ -1,0 +1,160 @@
+{
+  "schema_version": 2,
+  "release": "1.0.0",
+  "project_license": "GPL-3.0-or-later",
+  "notice_file_count": 38,
+  "assets": {
+    "android/Android-NDK.txt": {
+      "bytes": 517191,
+      "sha256": "d8bfe075f09b1a64be034327085219f894133c5f13bf14fd026fb8eb60e44d32"
+    },
+    "android/Android-toolchain.txt": {
+      "bytes": 800392,
+      "sha256": "69f10d9ba1dd4b21b886b680926056ba43fe37dbbb7e41edf548a39125a17f2a"
+    },
+    "embedded/dr_wav.txt": {
+      "bytes": 2598,
+      "sha256": "dd1c647e6f767f8ff4b2dfae0fed314726600a01e0cf1ef556afddd5fa96ff15"
+    },
+    "embedded/fast_float.txt": {
+      "bytes": 3046,
+      "sha256": "09cd57b3ea63354b84670eb748bfc122dbdf80de4f8830e09c3e91dc9c2decba"
+    },
+    "embedded/libdeflate-MIT.txt": {
+      "bytes": 1078,
+      "sha256": "4ad69099cb4374836fd27583d9991e2838cd86b6e4666ab26b2d32582c91e73a"
+    },
+    "embedded/LodePNG-changes.txt": {
+      "bytes": 291,
+      "sha256": "d34ee27305d4da8a1f03bad8e14062b02fbc103773bb99f221750538698d8f61"
+    },
+    "embedded/LodePNG.txt": {
+      "bytes": 913,
+      "sha256": "936916f8c22563d197658fc09ae11bb51facec791f7fba94ad3529024e55f481"
+    },
+    "embedded/Lua-5.1.5.txt": {
+      "bytes": 1528,
+      "sha256": "ee5e3e82af1e1b543c4f216e399d7c8cfee797711913f349e385101c4ae60a79"
+    },
+    "embedded/PEGTL-3.2.9.txt": {
+      "bytes": 1104,
+      "sha256": "d38623e03c59b8c1ff4df81dbefb3bfa798cd6ac1c5c52420c88eff09e389aa9"
+    },
+    "embedded/sha1-author.txt": {
+      "bytes": 492,
+      "sha256": "23c611815ede4e469c6844abae246c9354e09fb2ae49a39fa3030a05dcb573f4"
+    },
+    "embedded/sha1.txt": {
+      "bytes": 740,
+      "sha256": "87cf4ac7ee4f5c8837fae17f7b3c4d1ca322bc1de75c12f1961561227ff889c2"
+    },
+    "embedded/stb_vorbis.txt": {
+      "bytes": 2510,
+      "sha256": "bebfe904b14301657e4e5d655c811d51fd31b97c455b9cc2d8600d6bac6cff63"
+    },
+    "ffmpeg/COPYING.LGPLv2.1": {
+      "bytes": 26526,
+      "sha256": "b634ab5640e258563c536e658cad87080553df6f34f62269a21d554844e58bfe"
+    },
+    "ffmpeg/embedded-source-notices.txt": {
+      "bytes": 24131,
+      "sha256": "73cd85f43bd38436aeb71c8141681677f2aa146ed07273676194e8c934c4c877"
+    },
+    "ffmpeg/LICENSE.md": {
+      "bytes": 4376,
+      "sha256": "cb48bf09a11f5fb576cddb0431c8f5ed0a60157a9ec942adffc13907cbe083f2"
+    },
+    "freetype/BDF.txt": {
+      "bytes": 5972,
+      "sha256": "7984455e7e5a9faba3797c8bf095fbe10cc846316b7320aff8c58402e22b82fe"
+    },
+    "freetype/bundled-zlib-1.2.13.txt": {
+      "bytes": 1329,
+      "sha256": "ab234c46f13c0dd02f494a713ecb48b20afd435aa6d0b3418da7686b5b7fcdfe"
+    },
+    "freetype/ft-hb.txt": {
+      "bytes": 1148,
+      "sha256": "9eb9395c70e884f61081775892fae5949ad7762461bea5753dc5478b0c080302"
+    },
+    "freetype/fthash.txt": {
+      "bytes": 1232,
+      "sha256": "5285d96f6aa3188193d5fbefd8710ed6a46af185e0a43817c17acee5f4b1ab3d"
+    },
+    "freetype/FTL.txt": {
+      "bytes": 6743,
+      "sha256": "08c135755dd589039470f1fdbb400daaabaaa50d0b366d19cebff4d22986baa1"
+    },
+    "freetype/LICENSE.txt": {
+      "bytes": 2074,
+      "sha256": "2e3bbb7d7c5c396368dd0853a790ec29ce5b8647163dde42a0493fb0d6556b2b"
+    },
+    "freetype/PCF.txt": {
+      "bytes": 3311,
+      "sha256": "18d9782898d9eac04476e2f744678137b2a889689ed3e923e052fc396a86f86b"
+    },
+    "libiconv/authors.txt": {
+      "bytes": 882,
+      "sha256": "9fffb3f5516afb569ab252d24a8759d8bc4748f82708611b3ae9321e3054d47d"
+    },
+    "libiconv/COPYING.LIB": {
+      "bytes": 26530,
+      "sha256": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551"
+    },
+    "libiconv/localcharset.txt": {
+      "bytes": 798,
+      "sha256": "8688d109c42fea2a15d0c92c3cfbeb35888a6d94ba6ce9bb459f6071b6178e29"
+    },
+    "libjpeg-turbo/ARM-SIMD.txt": {
+      "bytes": 1049,
+      "sha256": "7966f65a43dde7d9014b3675d181dc04e3ca33a2b8cbdc3cbe0f84a37e7fa4d6"
+    },
+    "libjpeg-turbo/LICENSE.md": {
+      "bytes": 5213,
+      "sha256": "60c756742db3ad1913304e8b13f0e86e22e51adb50cc0b3333c163f7e45ceec1"
+    },
+    "libjpeg-turbo/README.ijg": {
+      "bytes": 12732,
+      "sha256": "4b7b9f8c03bb8d60270dfd12684e70ab21e4abfd27e73905cd1a7c4cae6f5cdb"
+    },
+    "project/Selenis-GPL-3.0.txt": {
+      "bytes": 35287,
+      "sha256": "a9fec23db9591a3dbcb0f9135e05b4e678129ace84ca1d86a88a26119027c05e"
+    },
+    "project/Serica-GPL-3.0.txt": {
+      "bytes": 35285,
+      "sha256": "5747fa4161bb8f917edf60b2101417a407332e9a8688ef1045a31869ebfc281d"
+    },
+    "shader/glslang.txt": {
+      "bytes": 54705,
+      "sha256": "adb783e734e906d1f46db5df29991dbde84bdb0ceab502ac2febb44fe3c2b5f4"
+    },
+    "shader/spirv-cross-author.txt": {
+      "bytes": 646,
+      "sha256": "c3ad16e4ef13c3e34a446f66f1b6248595d01ab04d61e872e7b0ccd21a959481"
+    },
+    "shader/spirv-cross.txt": {
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    "shader/spirv-headers.txt": {
+      "bytes": 4812,
+      "sha256": "ff04ae7e6a468587fe59434fee2e67c0e2a749b592c794b764ff80f30b94a084"
+    },
+    "shader/spirv-tools-author.txt": {
+      "bytes": 592,
+      "sha256": "75df8725919d0d883ed1cd25711a576c7b95f5d48edc4b596143b459a45fb163"
+    },
+    "shader/spirv-tools.txt": {
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    "sources.json": {
+      "bytes": 8922,
+      "sha256": "5cdd25caf8fefe5aedac91905df10b9624231a795fe0d82cbb7fea44c943cad1"
+    },
+    "THIRD-PARTY.txt": {
+      "bytes": 1581,
+      "sha256": "4c66cce0799967eedb69cda24e64f3eaa016095d298ec8d8d51c623bbe2f2333"
+    }
+  }
+}

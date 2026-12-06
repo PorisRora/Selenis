@@ -1,0 +1,67 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: fast_float
+Upstream-Contact: Daniel Lemire <lemire@gmail.com>
+Source: https://github.com/fastfloat/fast_float
+
+Files:     *
+Copyright: 2020, 0xflotus <0xflotus@gmail.com>
+           2021, Alex Huszagh <ahuszagh@gmail.com>
+           2021, Antoine Pitrou <antoine@python.org>
+           2021, Benjamin A. Beasley <code@musicinmybrain.net>
+           2021-2023, Daniel Lemire <daniel@lemire.me>
+           2020-2022, Daniel Lemire <lemire@gmail.com>
+           2022 Dirk Stolle <striezel-dev@web.de>
+           2021, Eugene Golushkov <e.golushkov@nospam-gmail.com>
+           2021, Fabio Pellacini <fabio.pellacini@gmail.com>
+           2022, Fargier Sylvain <sylvain.fargier@cern.ch>
+           2021, Georg Schwab <georg.schwab@emocean.io>
+           2020, 2022, Joao Paulo Magalhaes <dev@jpmag.me>
+           2021, Jonas Rahlf <dev.jonas.rahlf@gmail.com>
+           2022, Jonathan Wakely <jwakely@redhat.com>
+           2021, Kent Ross <k@mad.cash>
+           2021, Loïc BRANSTETT <loic.branstett@epitech.eu>
+           2020, Maksim Kita <kitaetoya@gmail.com>
+           2021, Marcin Wojdyr <wojdyr@gmail.com>
+           2021, Neal Richardson <neal.p.richardson@gmail.com>
+           2022, Olivier Le Doeuff <olivier.ldff@gmail.com>
+           2021, Samuel Longchamps <memophysic@gmail.com>
+           2022, Sutou Kouhei <kou@clear-code.com>
+           2021, Tim Paine <t.paine154@gmail.com>
+           2022, Vitaly Zaitsev <vitaly@easycoding.org>
+           2021-2022, jpmag <dev@jpmag.me>
+           2022, huangqinjin <huangqinjin@gmail.com>
+           2023, Sergey Fedorov <vital.had@gmail.com>
+License:   Expat or Apache
+
+Files:     debian/*
+Copyright: 2022-2023, Fukui Daichi <a.dog.will.talk@akane.waseda.jp>
+License:   Expat or Apache
+
+License:   Expat
+ Permission is hereby granted, free of charge, to any
+ person obtaining a copy of this software and associated
+ documentation files (the "Software"), to deal in the
+ Software without restriction, including without
+ limitation the rights to use, copy, modify, merge,
+ publish, distribute, sublicense, and/or sell copies of
+ the Software, and to permit persons to whom the Software
+ is furnished to do so, subject to the following
+ conditions:
+ .
+ The above copyright notice and this permission notice
+ shall be included in all copies or substantial portions
+ of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+ TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+ PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+ SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ DEALINGS IN THE SOFTWARE.
+
+License: Apache
+ On Debian systems, the complete text of the Apache version 2.0 license can be
+ found in `/usr/share/common-licenses/Apache-2.0'.

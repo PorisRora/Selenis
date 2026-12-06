@@ -1,0 +1,3 @@
+Original synthetic red, green and blue frames, 64 x 32, six frames at 10 fps. No audio.
+Source: Artemis-Bridge original solid-color media fixtures v3, MIT.
+SHA-256: 86f20b86346487c5fc423d91007a4dd6aa03a03ab33fe83c926ab2bf0d0a46ee

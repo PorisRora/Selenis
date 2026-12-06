@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="selenis_ground">#17332D</color>
+    <color name="selenis_moon_ivory">#F2E9D1</color>
+    <color name="selenis_sage">#9FB7A5</color>
+    <color name="selenis_player_bg">#0D1A17</color>
+</resources>

@@ -1,0 +1,93 @@
+{
+  "schema_version": 2,
+  "release": "1.0.0",
+  "project_license": "GPL-3.0-or-later",
+  "package_id": "org.selenis.player",
+  "preview_package_id": "org.selenis.uipreview",
+  "min_sdk": 28,
+  "target_platform": "android-36",
+  "abi": "arm64-v8a",
+  "page_alignment_kib": 16,
+  "signer_sha256": "cead5143e5e6253082db84879c01bc796fd1ed06efa3ef75974cd584f4557c5b",
+  "notice_inventory": "notice-inventory.json",
+  "notice_inventory_sha256": "dd51e350331c82d047dd864141d2770eba3f59ab39ce100505c04ba17874a4b4",
+  "notice_file_count": 38,
+  "native_api": {
+    "activity_descriptors": {
+      "nativeCreate": "([B[BZ[[B[I)J",
+      "nativeDebugInfo": "(J)[B",
+      "nativeDestroy": "(J)V",
+      "nativeDialog": "(JJZ[B)V",
+      "nativeForeground": "(JZ)V",
+      "nativeFrame": "(J)Z",
+      "nativeInspect": "([B[[B[I)[B",
+      "nativeKey": "(JIZ)V",
+      "nativeSurface": "(JLandroid/view/Surface;)V",
+      "nativeTouch": "(JIIFF)V"
+    },
+    "movie_descriptors": {
+      "sourceSize": "(J)J",
+      "sourceRead": "(JJ[BII)I",
+      "nativeEvent": "(JIIIZJJ)V"
+    },
+    "jni_exports": [
+      "Java_com_tyranor_runtime_selenis_FullscreenMovie_nativeEvent",
+      "Java_com_tyranor_runtime_selenis_FullscreenMovie_sourceRead",
+      "Java_com_tyranor_runtime_selenis_FullscreenMovie_sourceSize",
+      "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeCreate",
+      "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeDebugInfo",
+      "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeDestroy",
+      "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeDialog",
+      "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeForeground",
+      "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeFrame",
+      "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeInspect",
+      "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeKey",
+      "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeSurface",
+      "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeTouch"
+    ],
+    "callbacks": [
+      "presentDialog(J[B[BZZI)V",
+      "onNativeExitRequested()V"
+    ]
+  },
+  "companion_libraries": {
+    "libavcodec.so": {
+      "bytes": 3361488,
+      "sha256": "df526f8e7e28d22609b4a86c60098ce37c251c389823e0780504dc946f47760d"
+    },
+    "libavformat.so": {
+      "bytes": 403544,
+      "sha256": "26e27fe5efa9edd8d37d57c28929425ba84be78a1cb265447fc269eefe7d61da"
+    },
+    "libavutil.so": {
+      "bytes": 696864,
+      "sha256": "a2330618bfe458ec39a7fd1da98a5a6d1ce87c9b99ff13a9981499c199083f08"
+    },
+    "libc++_shared.so": {
+      "bytes": 1253544,
+      "sha256": "b17919df195f29b0a238468c04171b93cedcdffbe0d30cdc634327cf7f7889bc"
+    },
+    "libiconv.so": {
+      "bytes": 924808,
+      "sha256": "b2d4b3ed509a8231012cfe1e60aa0185f512bc1297a01f83ade1e4d679e0058c"
+    },
+    "libswresample.so": {
+      "bytes": 100856,
+      "sha256": "bfec88d37d534b51b67da809fbd4656d76f77db14d008b57379e03814ed18c3a"
+    },
+    "libswscale.so": {
+      "bytes": 613520,
+      "sha256": "e40c3a874643093a147ccd384c6e6bd4b6075adf61660f0841fd6baa07efd315"
+    }
+  },
+  "baseline_reference_native": {
+    "libselenis_android.so": {
+      "bytes": 17426448,
+      "sha256": "1fbc276fc4b7f2df70d4e7fb2c4918c4b8c46d08b1736723e17ed7b28911e6e1"
+    },
+    "libserica.so": {
+      "bytes": 914624,
+      "sha256": "4a0f304cde2383213e45bc69b7d0d52b5653ee829b572493c2a4873683e2d226"
+    }
+  }
+}

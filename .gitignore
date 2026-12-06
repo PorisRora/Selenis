@@ -1,0 +1,27 @@
+# Build outputs and local caches
+/build/
+/build-*/
+/dist-*/
+/out-*/
+/private/
+/evidence/
+/samples/
+__pycache__/
+*.pyc
+*.pyo
+*.apk
+*.keystore
+*.jks
+*.dat
+*.pfs
+*.pfs.*
+*.psb
+*.exe
+*.dll
+*.a
+*.so
+*.o
+*.obj
+*.zip
+*.dmp
+CMakeUserPresets.json

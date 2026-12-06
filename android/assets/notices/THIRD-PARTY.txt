@@ -1,0 +1,27 @@
+Selenis and Serica
+
+The project code in Selenis and Serica is distributed under the GNU General
+Public License version 3.0 or later (GPL-3.0-or-later) in project/. The files in this directory describe the separately
+licensed third-party code shipped in the arm64-v8a native libraries.
+
+This software is based in part on the work of the Independent JPEG Group.
+The JPEG decoder uses libjpeg-turbo 2.1.5 and its Arm NEON implementation.
+The FFmpeg build also includes the IJG-derived jfdctfst.c,
+jfdctint_template.c and jrevdct.c from upstream FFmpeg 6.1.1. This
+distribution uses these three files as published in that release.
+Portions of this software are copyright © 2023 The FreeType Project
+(www.freetype.org). All rights reserved.
+
+This software uses libraries from FFmpeg 6.1.1 and GNU libiconv 1.17 under
+the GNU Lesser General Public License version 2.1 or, at your option, any
+later version. Their license texts are in ffmpeg/ and libiconv/. The release
+companion corresponding-source/ contains both source archives, settings,
+checksums and instructions for rebuilding and replacing the shared libraries.
+
+Lua, LodePNG, PEGTL, fast_float, stb_vorbis, dr_wav and vog/sha1 are credited
+in embedded/. Shader compilation uses glslang, SPIRV-Tools, SPIRV-Headers
+and SPIRV-Cross. Their notices are in shader/. The Android native runtimes
+use the NDK r28 distribution notices in android/. Component versions,
+sources and linkage are listed in sources.json.
+
+PNG pixel decompression also uses libdeflate 1.27 under the MIT license. Its notice is in embedded/libdeflate-MIT.txt.

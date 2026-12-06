@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.tar.gz binary
+*.ogv binary
+*.png binary
+android/assets/notices/** -text
+android/notice-inventory.json -text
+android/apk-manifest.json -text

@@ -1,0 +1,1 @@
+Selenis uses a modified LodePNG derived from ff206aa97444bd39fad60ebaae7a959c2b88ba83. The integration uses Android system zlib and includes a Paeth SIMD path. Selenis adds bounded direct output for non-interlaced 8-bit RGBA rows. The original author's license is reproduced in LodePNG.txt.

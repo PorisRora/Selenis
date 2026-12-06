@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "kind": "optional_external_in_process_hlsl_compiler",
+  "vendor_source_or_binary_in_core": false,
+  "glslang": {
+    "repository": "https://github.com/KhronosGroup/glslang",
+    "version": "15.1.0",
+    "tested_package": "15.1.0-2~ubuntu0.24.04.2",
+    "requirement": "HLSL parser and SPIR-V support compiled in; newer versions are not silently substituted"
+  },
+  "spirv_tools": {
+    "repository": "https://github.com/KhronosGroup/SPIRV-Tools",
+    "tested_package": "2025.1~rc1-1~ubuntu0.24.04.2"
+  },
+  "spirv_cross": {
+    "repository": "https://github.com/KhronosGroup/SPIRV-Cross",
+    "tested_package": "2021.01.15+1.3.239.0-1build1"
+  },
+  "execution": "in-process libraries, no shell or compiler subprocess, no game-specific shader substitute",
+  "licenses": "Original Ubuntu/Debian source copyright notices retained verbatim; external libraries retain their own licenses and are not project MIT files",
+  "notices": [
+    {"path": "third_party/hlsl-notices/glslang-dev.txt", "sha256": "c9b0641e1b752ec1ee888ecd1327d7b74120fcd12f3756544e7a268aeb6a3582"},
+    {"path": "third_party/hlsl-notices/spirv-tools.txt", "sha256": "96bf43b6c019d8a2912e2d9396511bb87a6bb950321dca1af806d3370548d457"},
+    {"path": "third_party/hlsl-notices/libspirv-cross-c-shared-dev.txt", "sha256": "5078c2b4a67a336eb92b7abb7f4f3c70febd7d58bdbd8f651daf3ce675ab926f"}
+  ],
+  "binary_dependency_provenance": "Caller-supplied CMake prefix; local package SHA256 receipts remain in the independent build tree",
+  "native_engine_code": false,
+  "game_shader_code": false,
+  "device_validated": false
+}

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "repository": "mackron/dr_libs",
+  "commit": "019e75ba8e9ac47222dfb87671029812069f68dc",
+  "version": "0.14.6",
+  "upstream_release_status": "pinned upstream snapshot; header release date is TBD",
+  "license": "MIT-0 selected; original public-domain alternative, MIT No Attribution text and author notices retained",
+  "scope": "unchanged upstream WAV decoder; wrapper only accepts terminal-data RIFF PCM16 mono/stereo; no device output or game data",
+  "files": [
+    {"path": "dr_wav.h", "bytes": 369705, "sha256": "03e70c1a2d9787cd7ed3e966c075bea7bac6373f759db9cd7ca9ccdfc4ec4493"},
+    {"path": "LICENSE", "bytes": 2598, "sha256": "dd1c647e6f767f8ff4b2dfae0fed314726600a01e0cf1ef556afddd5fa96ff15"}
+  ]
+}

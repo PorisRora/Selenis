@@ -1,0 +1,50 @@
+name: Selenis Linux CI (ASan + UBSan)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  linux-contracts:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Selenis
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config \
+            libfreetype-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev
+
+      - name: Configure and build contract test suites (ASan + UBSan, Serica OFF)
+        run: |
+          mkdir -p "${{ runner.temp }}/harness"
+          cat > "${{ runner.temp }}/harness/CMakeLists.txt" <<EOF
+          cmake_minimum_required(VERSION 3.20)
+          project(SelenisLinuxContracts LANGUAGES C CXX)
+          include(CTest)
+          add_subdirectory("${{ github.workspace }}" selenis)
+          add_subdirectory("${{ github.workspace }}/tests/android_host_contracts" host_contracts)
+          add_subdirectory("${{ github.workspace }}/tests/debug_skip" debug_skip)
+          EOF
+          cmake -S "${{ runner.temp }}/harness" -B "${{ runner.temp }}/build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            "-DCMAKE_CXX_FLAGS_DEBUG=-O0 -g0" \
+            "-DCMAKE_C_FLAGS_DEBUG=-O0 -g0" \
+            -DSELENIS_SANITIZERS=ON \
+            -DSELENIS_WITH_SERICA=OFF \
+            -DSELENIS_GLES_RENDERER=OFF \
+            -DSELENIS_VIDEO_FFMPEG=ON \
+            -DSELENIS_PNG_LIBDEFLATE=ON \
+            -DSELENIS_JPEG=OFF \
+            -DSELENIS_FREETYPE=ON
+          cmake --build "${{ runner.temp }}/build" --parallel
+
+      - name: Run contract tests (8/8)
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: ctest --test-dir "${{ runner.temp }}/build" --output-on-failure -V
