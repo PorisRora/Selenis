@@ -1,3 +1,10 @@
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/brand/logo-dark.svg">
+    <img src="./docs/brand/logo-light.svg" alt="Selenis" width="320">
+  </picture>
+</p>
+
 # Selenis（素月）
 
 Selenis 是 Artemis 引擎的独立 C++17 / Lua 兼容运行时，附带完整的 Android ARM64 宿主与独立启动台。项目仅依据可观察的脚本、资源、渲染与存档合同自行实现，**不包含也不分发任何商业游戏脚本、图像、音频或存档数据**。
