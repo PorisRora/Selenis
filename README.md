@@ -21,30 +21,12 @@
 
 ## 技术架构与亮点
 
-```mermaid
-flowchart LR
-    subgraph Host["宿主层（Android ARM64 / Linux / Windows）"]
-        UI["独立启动台 · 双存档模式 · 实时性能 HUD"]
-        IO["PFS 分卷读取 · SAF / 原生 POSIX IO"]
-    end
-
-    subgraph Core["Selenis 核心运行时（C++17）"]
-        VM["ASB / IET 解析器（PEGTL）+ Lua 5.1.5 虚拟机"]
-        SG["双 Bank 保留式场景图（CURRENT / NEXT 原子翻转）"]
-        SH["着色器管线（HLSL -> SPIR-V -> GLES2/GLES3）"]
-        MD["解码管线（libdeflate · libjpeg-turbo NEON · FreeType · FFmpeg）"]
-    end
-
-    subgraph Motion["可选动态立绘扩展（按需 dlopen）"]
-        SR["Serica（libserica.so · runtime_abi_v1）"]
-    end
-
-    Host --> Core
-    VM --> SG
-    SG --> SH
-    MD --> SG
-    SG -. "检测到 E-mote 时按需加载" .-> SR
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/brand/architecture-dark.svg">
+    <img src="./docs/brand/architecture-light.svg" alt="Selenis 引擎全栈架构" width="100%">
+  </picture>
+</p>
 
 - **双 Bank 保留式场景图与精确状态提交**：图层树维护独立的 `CURRENT` / `NEXT` 状态槽与确定性翻转语义，完整支持图层合成编辑（`lyedit`）、属性缓动（`lytween`）、规则图遮罩过渡、紧急回避遮罩（`avoid`）及 `debugSkip` 状态重建。
 - **跨平台 HLSL → SPIR-V → GLSL 着色器管线**：内置 `glslang`、`SPIRV-Tools` 与 `SPIRV-Cross`，将原生 HLSL 特效着色器在运行时转译为兼容 OpenGL ES 2.0 / 3.0 的 GLSL 程序，同时保留软件 CPU 参考渲染器用于像素级回归验证。
