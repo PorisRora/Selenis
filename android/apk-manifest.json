@@ -82,12 +82,12 @@
   },
   "baseline_reference_native": {
     "libselenis_android.so": {
-      "bytes": 17426304,
-      "sha256": "b01900c06dc6eb960cab06d4ae6e608aba4b86ab94bda9d8a3232b57394b2b6d"
+      "bytes": 17430704,
+      "sha256": "a955f4c82b3d668934b7072d88bfd3fc5144e3bc96c75dd061b7d967e1b145ae"
     },
     "libserica.so": {
       "bytes": 914624,
-      "sha256": "7af9438caead0f0f69681466b3478cdef54ae8e64fa62d3c35b3a8461820c178"
+      "sha256": "373347db05491bf16bc5ace40a0b9e6e8edc97180cbbe86b1bda104daefa7938"
     }
   }
 }

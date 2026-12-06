@@ -3079,13 +3079,16 @@ struct Runtime::Impl {
             throw std::logic_error("avoid requires an explicit viewport and resident ordinary view");
         if (script.status() != 0 && script.status() != 1 && script.status() != 3 && script.status() != 4)
             throw std::logic_error("avoid requires an ordinary executing script state");
-        for (const auto& item : visible_layer_tree().entries()) {
-            const auto state = native_layer_events.state(item.second.id);
-            if (state && state->draggable)
-                throw std::logic_error("operational avoid temporary drag is outside the supported scope");
+        auto image = layer_reader()(configuration.file);
+        if (!image) {
+            if (!native_command_returns())
+                throw std::runtime_error("avoid image was not found in explicit mounts");
+            write_host_log(1, "avoid image was not found; using blank cover");
+            RgbaImage fallback;
+            fallback.width = fallback.height = 1;
+            fallback.pixels = {0, 0, 0, 255};
+            image = seal_immutable_rgba(std::make_shared<const RgbaImage>(std::move(fallback)));
         }
-        const auto image = layer_reader()(configuration.file);
-        if (!image) throw std::runtime_error("avoid image was not found in explicit mounts");
         (void)ordinary_frame(layer_scene, static_cast<unsigned>(screen_dimensions->width),
                              static_cast<unsigned>(screen_dimensions->height), {0, 0, 0, 0},
                              {}, 0, 0, true, image);
@@ -7583,32 +7586,46 @@ LayerPixelEditResult edit_actual_group_receiver(
             bytes += size;
         }
     }
-    void publish_edited_surface(const LayerPropertyView& receiver,SurfaceSource source) {
+    void publish_edited_surface(const LayerPropertyView& receiver, const LayerPropertyView& distinct_next,
+                                SurfaceSource source) {
         if(!layer_property_owners->owns(receiver))
             throw std::logic_error("pixel edit receiver belongs to a retired property authority");
-        auto value=prepare_layer_property_surface(receiver.snapshot(),std::move(source));
+        const bool has_next = distinct_next.valid() && !distinct_next.same_owner(receiver);
+        if(has_next && !layer_property_owners->owns(distinct_next))
+            throw std::logic_error("pixel edit NEXT receiver belongs to a retired property authority");
+        auto value=prepare_layer_property_surface(receiver.snapshot(),source);
+        std::optional<LayerPropertyValue> next_value;
+        if(has_next) next_value=prepare_layer_property_surface(distinct_next.snapshot(),std::move(source));
         Scene current(layer_scene_policy),next(layer_scene_policy);
         current.copy_from(layer_scene);next.copy_from(pending_layer_scene);
         bool changed_current=false,changed_next=false;
         for(const auto& binding : layer_property_banks) {
             if(binding.second.current().same_owner(receiver) && current.contains(binding.first)) {
-                current.update(binding.first,value.node);changed_current=true;
+                update_bank_node(current,binding.first,value.node);changed_current=true;
             }
-            if(buffered_layers() && binding.second.next_readonly().same_owner(receiver)
-                && next.contains(binding.first)) {
-                next.update(binding.first,value.node);changed_next=true;
+            if(buffered_layers() && next.contains(binding.first)) {
+                if(binding.second.next_readonly().same_owner(receiver)) {
+                    update_bank_node(next,binding.first,value.node);changed_next=true;
+                } else if(has_next && binding.second.next_readonly().same_owner(distinct_next)) {
+                    update_bank_node(next,binding.first,next_value->node);changed_next=true;
+                }
             }
         }
-        auto publication=prepare_ordinary_property_publication({{receiver,std::move(value)}});
+        std::vector<LayerPropertyWrite> writes;
+        writes.push_back({receiver,std::move(value)});
+        if(has_next) writes.push_back({distinct_next,std::move(*next_value)});
+        auto publication=prepare_ordinary_property_publication(std::move(writes));
         precheck_ordinary_property_publication(publication);
         commit_ordinary_property_publication(std::move(publication));
         if(changed_current)layer_scene.swap(current);
         if(changed_next){pending_layer_scene.swap(next);layer_publication_pending=true;}
     }
-    LayerPixelEditResult edit_pixel_receiver(const LayerPropertyView& receiver,const ScriptTag& tag,
-        LayerPixelEditReceiverKind kind = LayerPixelEditReceiverKind::ordinary) {
+    LayerPixelEditResult edit_pixel_receiver(const LayerPropertyView& receiver,const LayerPropertyView& distinct_next,
+        const ScriptTag& tag, LayerPixelEditReceiverKind kind = LayerPixelEditReceiverKind::ordinary) {
         if(!layer_property_owners->owns(receiver))
             throw std::logic_error("pixel edit receiver belongs to a retired property authority");
+        if(distinct_next.valid() && !layer_property_owners->owns(distinct_next))
+            throw std::logic_error("pixel edit NEXT receiver belongs to a retired property authority");
         const auto value=receiver.snapshot();
         if(value.node.kind!=SceneNodeKind::image)
             throw std::logic_error("pixel editing needs the actual Group SetSurface protocol; ordinary image conversion cannot substitute its receiver");
@@ -7620,8 +7637,8 @@ LayerPixelEditResult edit_actual_group_receiver(
         LayerPixelEditConsumer consumer;
         // Keep the actual wrapper/frame receiver alive independently of its
         // GetSurface supplier. The module owns manager preparation and finish.
-        consumer.publish_source=[this,receiver](const SurfaceSource& edited) {
-            publish_edited_surface(receiver,edited);
+        consumer.publish_source=[this,receiver,distinct_next](const SurfaceSource& edited) {
+            publish_edited_surface(receiver,distinct_next,edited);
         };
         consumer.load_blend=[this](const LayerPixelEditRequest& request) {
             const auto key=magic_paths.resolve(script_path_utf8(request.file,request.string_charset));
@@ -7641,14 +7658,15 @@ LayerPixelEditResult edit_actual_group_receiver(
         };
         const auto name=tag.parameters.find("id");
         if(name==tag.parameters.end())return missing_target();
-        // Rev3294 GetChild selects the NEXT name tree, then wrapper EditPixels
-        // selects its CURRENT property without a writable fork or frame clock.
+        // Rev3294 GetChild selects the NEXT name tree, GetSurface reads CURRENT,
+        // and CLayerSet::SetSurface updates CURRENT plus any distinct forked NEXT.
         const auto target=layers.lookup(c_string_prefix(name->second));
         if(!target)return missing_target();
         if(message_roots.count(target->id)||sliders.count(target->id)||backlog_roots.count(target->id)
             ||video_layers.count(target->id))
             throw std::logic_error("this subtype's native source receiver is not expressed by pixel editing");
         const auto receiver=ordinary_property_view(target->id,false);
+        const auto next_receiver=buffered_layers() ? ordinary_property_view(target->id,true) : LayerPropertyView{};
         struct Guard{bool& flag;explicit Guard(bool& v):flag(v){flag=true;}~Guard(){flag=false;}}guard(editing_layer_state);
         const auto ordinary=layer_property_banks.find(target->id);
         if(ordinary!=layer_property_banks.end() && ordinary->second.producer()==OrdinaryLayerProducer::plain_group) {
@@ -7662,13 +7680,14 @@ LayerPixelEditResult edit_actual_group_receiver(
             const auto frames=animation->read();
             for(const auto& entry : frames->frames) {
                 if(!entry.second || !entry.second->owner)return {};
-                auto result=edit_pixel_receiver(entry.second->owner->property(false),tag,
+                auto result=edit_pixel_receiver(entry.second->owner->property(false),
+                    entry.second->owner->property(true),tag,
                     LayerPixelEditReceiverKind::animation_frame);
                 if(!result.ok())return result;
             }
             return {};
         }
-        return edit_pixel_receiver(receiver,tag);
+        return edit_pixel_receiver(receiver,next_receiver,tag);
     }
     std::shared_ptr<const AnimeFrame> prepare_animation_entry(const LayerAnimationRequest& request) {
         if (!request.frame_properties) return {};
@@ -11807,11 +11826,7 @@ LayerPixelEditResult edit_actual_group_receiver(
             if (observed_commands == UINT64_MAX) throw std::length_error("command observation sequence exhausted");
             last_command_observation = observe_command(tag, ++observed_commands);
         }
-        if (avoid_active && (tag.name == "lyc" || builtin_command_route(tag.name) == "lydel" || tag.name == "lyrename" || tag.name == "lyprop"
-            || tag.name == "anime" || tag.name == "video" || tag.name == "lyshader"
-            || tag.name == "lytween" || tag.name == "lytweendel"
-            || tag.name == "tweenset" || tag.name == "/tweenset"
-            || tag.name == "lyevent" || tag.name == "flip" || tag.name == "trans" || tag.name == "glyph"
+        if (avoid_active && (tag.name == "video" || tag.name == "trans"
             || tag.name == "hide" || tag.name == "exec" || tag.name == "debugskip"))
             throw std::logic_error("view mutation during operational avoid is unsupported");
         if (!native_command_returns() && layer_tween_sequence && tag.name != "lytween" && tag.name != "/tweenset") {
