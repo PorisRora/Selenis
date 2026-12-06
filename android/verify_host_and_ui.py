@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 from pathlib import Path
@@ -78,6 +79,7 @@ JDK = resolve_jdk(SDK)
 JSON_JAR = resolve_json_jar()
 
 EXPECTED_JNI_SIGNATURES = {
+    "nativeSetSericaPath": "([B)Z",
     "nativeInspect": "([B[[B[I)[B",
     "nativeCreate": "([B[BZ[[B[I)J",
     "nativeSurface": "(JLandroid/view/Surface;)V",
@@ -532,6 +534,530 @@ public final class HostRound2Tests {
         testHostLifecycleAndAdaptiveHudMatrix();
         testDialogInputTouchTrackerAndBackPolicy();
         testGameInspectionParsingMatrix();
+        testHostLibraryPathConfigurationAndLaunchConfig(new File(tempRoot, "case-lib-paths"));
+    }
+
+    private static void testHostLibraryPathConfigurationAndLaunchConfig(File dir) throws Exception {
+        dir.mkdirs();
+        File dirA = new File(dir, "core-a");
+        File dirB = new File(dir, "core-b");
+        dirA.mkdirs();
+        dirB.mkdirs();
+
+        // 1. NATIVE_LIBRARY_LOAD_ORDER is unmodifiable and exposed via SelenisHost
+        eq(SelenisHost.nativeLibraryLoadOrder(), SelenisPlayerActivity.NATIVE_LIBRARY_LOAD_ORDER,
+                "SelenisHost exposes canonical load order");
+        eq(SelenisPlayerActivity.NATIVE_LIBRARY_LOAD_ORDER.size(), 8, "8 native libraries in topological order");
+        eq(SelenisPlayerActivity.NATIVE_LIBRARY_LOAD_ORDER.get(7), "libselenis_android.so",
+                "main engine loads last");
+        boolean orderImmutable = false;
+        try {
+            SelenisPlayerActivity.NATIVE_LIBRARY_LOAD_ORDER.set(0, "evil.so");
+        } catch (UnsupportedOperationException e) {
+            orderImmutable = true;
+        }
+        check(orderImmutable, "NATIVE_LIBRARY_LOAD_ORDER list cannot be mutated by host");
+
+        // 2. Directory mode respects strict topological load order and skips missing optional libs
+        File fCxx = new File(dirA, "libc++_shared.so");
+        File fAvutil = new File(dirA, "libavutil.so");
+        File fAvcodec = new File(dirA, "libavcodec.so");
+        File fAvformat = new File(dirA, "libavformat.so");
+        File fMain = new File(dirA, "libselenis_android.so");
+        File fSerica = new File(dirA, "libserica.so");
+        for (File f : new File[]{fAvformat, fMain, fCxx, fAvcodec, fAvutil, fSerica}) {
+            Files.write(f.toPath(), new byte[]{0x7f, 'E', 'L', 'F'});
+        }
+        File fMainB = new File(dirB, "libselenis_android.so");
+        Files.write(fMainB.toPath(), new byte[]{0x7f, 'E', 'L', 'F'});
+
+        Map<String, String> dirPlan = SelenisPlayerActivity.resolveNativeLoadPlan(dirA, null);
+        eq(new ArrayList<>(dirPlan.values()), Arrays.asList(
+                fCxx.getCanonicalPath(),
+                fAvutil.getCanonicalPath(),
+                fAvcodec.getCanonicalPath(),
+                fAvformat.getCanonicalPath(),
+                fMain.getCanonicalPath()), "directory load plan follows topological order and skips absent libs");
+        check(dirPlan.containsKey("libselenis_android.so"), "directory plan identifies main lib by SONAME");
+
+        // 3. Partial per-library override lets host supply only selected .so paths (including renamed file)
+        File customMain = new File(dirA, "custom/selenis-renamed-v011.so");
+        File customIconv = new File(dirA, "custom/libiconv.so");
+        Map<String, File> overrides = new LinkedHashMap<>();
+        overrides.put("libselenis_android.so", customMain);
+        overrides.put("libiconv.so", customIconv);
+        Map<String, String> partialPlan = SelenisPlayerActivity.resolveNativeLoadPlan(null, overrides);
+        eq(new ArrayList<>(partialPlan.values()), Arrays.asList(
+                customIconv.getCanonicalPath(), customMain.getCanonicalPath()),
+                "partial override sorts libiconv before libselenis_android regardless of map order");
+        check(partialPlan.containsKey("libselenis_android.so"), "renamed main library still tracked by SONAME");
+
+        boolean badSoname = false;
+        try {
+            SelenisHost.configureLibraryPaths(Collections.singletonMap("libunknown.so", customMain), null);
+        } catch (IllegalArgumentException e) {
+            badSoname = true;
+        }
+        check(badSoname, "unknown SONAME key in configureLibraryPaths rejected");
+
+        // 4. P0 #1: Inspect-before-launch freezes default config; conflicting NATIVE_LIBRARY_DIR throws
+        List<String> logInspectFirst = new ArrayList<>();
+        SelenisPlayerActivity.NativeLoaderState inspectFirst = new SelenisPlayerActivity.NativeLoaderState(
+                new SelenisPlayerActivity.NativeLibraryLoader() {
+                    @Override public void loadPath(String p) { logInspectFirst.add("path:" + p); }
+                    @Override public void loadLibrary(String n) { logInspectFirst.add("lib:" + n); }
+                },
+                payload -> true);
+        inspectFirst.ensureLoaded();
+        eq(logInspectFirst, Collections.singletonList("lib:selenis_android"),
+                "inspect without prior dir loads default linker namespace");
+        boolean inspectConflict = false;
+        try {
+            inspectFirst.prepareForLaunch(true, dirB.getPath(), false, null, true);
+        } catch (IllegalStateException e) {
+            inspectConflict = true;
+        }
+        check(inspectConflict, "launch with NATIVE_LIBRARY_DIR after default inspect throws IllegalStateException");
+
+        // 5. P0 #1 + P1 #1: Configure dirA -> inspect -> launch dirA is idempotent, dirB throws,
+        //    and directory mode does NOT promote sibling libserica.so into explicit path.
+        List<String> logDirA = new ArrayList<>();
+        AtomicInteger dirASericaCalls = new AtomicInteger();
+        SelenisPlayerActivity.NativeLoaderState dirAState = new SelenisPlayerActivity.NativeLoaderState(
+                new SelenisPlayerActivity.NativeLibraryLoader() {
+                    @Override public void loadPath(String p) { logDirA.add(p); }
+                    @Override public void loadLibrary(String n) { logDirA.add("lib:" + n); }
+                },
+                payload -> { dirASericaCalls.incrementAndGet(); return true; });
+        dirAState.setNativeLibraryDir(dirA);
+        dirAState.ensureLoaded();
+        eq(dirASericaCalls.get(), 0,
+                "directory mode leaves native Serica in automatic discovery instead of promoting sibling to explicit");
+        eq(logDirA, Arrays.asList(
+                fCxx.getCanonicalPath(), fAvutil.getCanonicalPath(), fAvcodec.getCanonicalPath(),
+                fAvformat.getCanonicalPath(), fMain.getCanonicalPath()),
+                "dirA loaded in strict topological order");
+        SelenisPlayerActivity.NativeLoaderState.LaunchReservation dirARes =
+                dirAState.prepareForLaunch(true, dirA.getPath(), false, null, true);
+        check(dirARes.allowSerica, "repeating identical NATIVE_LIBRARY_DIR after inspect/load succeeds");
+        dirAState.releaseLaunchReservation(dirARes);
+        eq(dirAState.activeReservationCount(), 0, "dirA reservation released cleanly");
+        boolean secondDirConflict = false;
+        try {
+            dirAState.prepareForLaunch(true, dirB.getPath(), false, null, true);
+        } catch (IllegalStateException e) {
+            secondDirConflict = true;
+        }
+        check(secondDirConflict, "switching to different NATIVE_LIBRARY_DIR in same process throws");
+
+        // 6. P0 #1: Intent NATIVE_LIBRARY_DIR before first load must not wipe pre-configured per-library overrides
+        SelenisPlayerActivity.NativeLoaderState ovState = new SelenisPlayerActivity.NativeLoaderState(
+                new SelenisPlayerActivity.NativeLibraryLoader() {
+                    @Override public void loadPath(String p) {}
+                    @Override public void loadLibrary(String n) {}
+                },
+                payload -> true);
+        ovState.setNativeLibraryPaths(overrides, null);
+        boolean ovConflict = false;
+        try {
+            ovState.prepareForLaunch(true, dirB.getPath(), false, null, true);
+        } catch (IllegalStateException e) {
+            ovConflict = true;
+        }
+        check(ovConflict, "Intent NATIVE_LIBRARY_DIR conflicting with pre-configured overrides throws");
+
+        // 7. P1 #2: Partial System.load failure freezes plan, records failed SONAME, blocks config switch, allows same-plan retry
+        List<String> partialLoads = new ArrayList<>();
+        AtomicBoolean failAvutil = new AtomicBoolean(true);
+        SelenisPlayerActivity.NativeLoaderState partialState = new SelenisPlayerActivity.NativeLoaderState(
+                new SelenisPlayerActivity.NativeLibraryLoader() {
+                    @Override public void loadPath(String p) {
+                        if (failAvutil.get() && p.endsWith("libavutil.so")) {
+                            throw new UnsatisfiedLinkError("simulated broken avutil");
+                        }
+                        partialLoads.add(p);
+                    }
+                    @Override public void loadLibrary(String n) { partialLoads.add("lib:" + n); }
+                },
+                payload -> true);
+        partialState.setNativeLibraryDir(dirA);
+        boolean partialFailed = false;
+        try {
+            partialState.ensureLoaded();
+        } catch (UnsatisfiedLinkError e) {
+            partialFailed = e.getMessage() != null && e.getMessage().contains("libavutil.so");
+        }
+        check(partialFailed, "partial load failure identifies failing SONAME");
+        check(partialState.isFrozen() && !partialState.isLoaded(),
+                "partial load freezes plan while loaded remains false");
+        eq(partialState.lastLoadFailureLibrary(), "libavutil.so", "lastLoadFailureLibrary recorded");
+        boolean switchAfterPartial = false;
+        try {
+            partialState.setNativeLibraryDir(dirB);
+        } catch (IllegalStateException e) {
+            switchAfterPartial = e.getMessage() != null && e.getMessage().contains("libavutil.so");
+        }
+        check(switchAfterPartial, "switching native dir after partial load failure rejected");
+        partialState.setNativeLibraryDir(dirA); // same plan allowed
+        failAvutil.set(false);
+        partialState.ensureLoaded();
+        check(partialState.isLoaded() && partialState.lastLoadFailureLibrary() == null,
+                "retrying identical frozen plan completes load cleanly");
+        eq(partialLoads, Arrays.asList(
+                fCxx.getCanonicalPath(), fAvutil.getCanonicalPath(), fAvcodec.getCanonicalPath(),
+                fAvformat.getCanonicalPath(), fMain.getCanonicalPath()),
+                "already-loaded libc++_shared.so is not loaded twice on retry");
+
+        // 8. P0 #2: Serica native synchronization, null reset, and already-loaded session disable / switch rejection
+        final String[] nativeMode = {"automatic"};
+        final String[] nativeLoadedSericaPath = {null};
+        SelenisPlayerActivity.NativeLoaderState sericaState = new SelenisPlayerActivity.NativeLoaderState(
+                new SelenisPlayerActivity.NativeLibraryLoader() {
+                    @Override public void loadPath(String p) {}
+                    @Override public void loadLibrary(String n) {}
+                },
+                payload -> {
+                    if (nativeLoadedSericaPath[0] != null) {
+                        if (payload == null) return "automatic".equals(nativeMode[0]);
+                        if (payload.length == 0) return false;
+                        String req = new String(payload, java.nio.charset.StandardCharsets.UTF_8);
+                        return nativeLoadedSericaPath[0].equals(req);
+                    }
+                    if (payload == null) {
+                        nativeMode[0] = "automatic";
+                        return true;
+                    }
+                    if (payload.length == 0) {
+                        nativeMode[0] = "disabled";
+                        return true;
+                    }
+                    nativeMode[0] = "explicit:" + new String(payload, java.nio.charset.StandardCharsets.UTF_8);
+                    return true;
+                });
+        sericaState.ensureLoaded();
+        check(sericaState.setSericaLibraryPath(""), "disable before Serica load succeeds");
+        eq(nativeMode[0], "disabled", "native receives empty byte[] disable command");
+        check(sericaState.setSericaLibraryPath(null), "null reset reaches loaded native core before Serica loads");
+        eq(nativeMode[0], "automatic", "native resets back to automatic discovery on null");
+        check(!sericaState.isSericaExplicit() && sericaState.configuredSericaPath() == null,
+                "Java state cleared after native accepts null reset");
+
+        // Simulate Game A loading Serica at /opt/a/libserica.so
+        check(sericaState.setSericaLibraryPath("/opt/a/libserica.so"), "explicit path accepted before Serica dlopen");
+        nativeLoadedSericaPath[0] = "/opt/a/libserica.so";
+        check(!sericaState.setSericaLibraryPath(""), "global disable returns false after Serica already loaded");
+        eq(sericaState.configuredSericaPath(), "/opt/a/libserica.so",
+                "rejected native change does not corrupt Java configuredSericaPath");
+        check(!sericaState.setSericaLibraryPath("/opt/b/libserica.so"), "global switch returns false after load");
+        eq(sericaState.configuredSericaPath(), "/opt/a/libserica.so",
+                "rejected switch preserves previous Java Serica path");
+
+        // Game B passes sericaLibraryPath("") while keeping default allowSerica=true -> forced false per-session!
+        SelenisPlayerActivity.NativeLoaderState.LaunchReservation gameBRes =
+                sericaState.prepareForLaunch(false, null, true, "", true);
+        check(!gameBRes.allowSerica, "Game B sericaLibraryPath(\"\") enforces allowSerica=false even after Game A loaded Serica");
+        sericaState.releaseLaunchReservation(gameBRes);
+        eq(sericaState.configuredSericaPath(), "/opt/a/libserica.so",
+                "Game B per-session disable preserves Game A native binding record");
+
+        // Warm process follow-up with default LaunchConfig still gets allowSerica=true
+        SelenisPlayerActivity.NativeLoaderState.LaunchReservation gameBAfterRes =
+                sericaState.prepareForLaunch(false, null, false, null, true);
+        check(gameBAfterRes.allowSerica, "Warm process default launch after per-session sericaLibraryPath(\"\") returns true");
+        sericaState.releaseLaunchReservation(gameBAfterRes);
+
+        // Game C passes same path -> allowed
+        SelenisPlayerActivity.NativeLoaderState.LaunchReservation gameCRes =
+                sericaState.prepareForLaunch(false, null, true, "/opt/a/libserica.so", true);
+        check(gameCRes.allowSerica, "re-asserting identical loaded Serica path succeeds");
+        sericaState.verifySessionSericaBeforeCreate(gameCRes);
+        sericaState.releaseLaunchReservation(gameCRes);
+
+        // Game D passes different Serica path -> throws IllegalStateException
+        boolean switchSericaThrew = false;
+        try {
+            sericaState.prepareForLaunch(false, null, true, "/opt/b/libserica.so", true);
+        } catch (IllegalStateException e) {
+            switchSericaThrew = true;
+        }
+        check(switchSericaThrew, "switching Serica path in Intent after load throws IllegalStateException");
+        eq(sericaState.activeReservationCount(), 0, "all reservations released on sericaState");
+
+        // 8b. Round-2 P0: Cold process sericaLibraryPath("") is strictly per-session (false -> true),
+        //     never mutating process-wide Serica state; process-wide disable stays false -> false.
+        final String[] coldNativeMode = {"automatic"};
+        AtomicInteger coldSericaCalls = new AtomicInteger();
+        SelenisPlayerActivity.NativeLoaderState coldSessionState = new SelenisPlayerActivity.NativeLoaderState(
+                new SelenisPlayerActivity.NativeLibraryLoader() {
+                    @Override public void loadPath(String p) {}
+                    @Override public void loadLibrary(String n) {}
+                },
+                payload -> {
+                    coldSericaCalls.incrementAndGet();
+                    if (payload == null) { coldNativeMode[0] = "automatic"; return true; }
+                    if (payload.length == 0) { coldNativeMode[0] = "disabled"; return true; }
+                    coldNativeMode[0] = "explicit:" + new String(payload, java.nio.charset.StandardCharsets.UTF_8);
+                    return true;
+                });
+        SelenisPlayerActivity.NativeLoaderState.LaunchReservation coldGame1 =
+                coldSessionState.prepareForLaunch(false, null, true, "", true);
+        check(!coldGame1.allowSerica, "Cold process Game 1 sericaLibraryPath(\"\") disables Serica for Game 1");
+        eq(coldSericaCalls.get(), 0, "Cold process per-session sericaLibraryPath(\"\") never calls nativeSetSericaPath(\"\")");
+        eq(coldNativeMode[0], "automatic", "Cold process native Serica remains in automatic mode");
+        check(!coldSessionState.isSericaExplicit() && coldSessionState.configuredSericaPath() == null,
+                "Cold process per-session sericaLibraryPath(\"\") does not mutate Java process-wide config");
+        coldSessionState.releaseLaunchReservation(coldGame1);
+
+        SelenisPlayerActivity.NativeLoaderState.LaunchReservation coldGame2 =
+                coldSessionState.prepareForLaunch(false, null, false, null, true);
+        check(coldGame2.allowSerica, "Cold process Game 2 default launch recovers allowSerica=true (false -> true)");
+        coldSessionState.verifySessionSericaBeforeCreate(coldGame2);
+        coldSessionState.releaseLaunchReservation(coldGame2);
+
+        // Control: explicit process-wide configureSericaPath("") keeps subsequent default sessions disabled (false -> false)
+        check(coldSessionState.setSericaLibraryPath(""), "Process-wide setSericaLibraryPath(\"\") succeeds before load");
+        eq(coldNativeMode[0], "disabled", "Process-wide disable reaches native core");
+        SelenisPlayerActivity.NativeLoaderState.LaunchReservation globalDisabled1 =
+                coldSessionState.prepareForLaunch(false, null, false, null, true);
+        check(!globalDisabled1.allowSerica, "Process-wide disable makes Game 1 allowSerica=false");
+        coldSessionState.releaseLaunchReservation(globalDisabled1);
+        SelenisPlayerActivity.NativeLoaderState.LaunchReservation globalDisabled2 =
+                coldSessionState.prepareForLaunch(false, null, false, null, true);
+        check(!globalDisabled2.allowSerica, "Process-wide disable makes Game 2 allowSerica=false (false -> false)");
+        coldSessionState.releaseLaunchReservation(globalDisabled2);
+
+        // 8c. Round-2 P1: Concurrent launch reservation prevents Session B from overwriting Session A's
+        //     Serica path while Session A is still mounting SAF resources before nativeCreate().
+        final String[] raceNativeMode = {"automatic"};
+        SelenisPlayerActivity.NativeLoaderState raceState = new SelenisPlayerActivity.NativeLoaderState(
+                new SelenisPlayerActivity.NativeLibraryLoader() {
+                    @Override public void loadPath(String p) {}
+                    @Override public void loadLibrary(String n) {}
+                },
+                payload -> {
+                    if (payload == null) { raceNativeMode[0] = "automatic"; return true; }
+                    if (payload.length == 0) { raceNativeMode[0] = "disabled"; return true; }
+                    raceNativeMode[0] = "explicit:" + new String(payload, java.nio.charset.StandardCharsets.UTF_8);
+                    return true;
+                });
+        SelenisPlayerActivity.NativeLoaderState.LaunchReservation resA =
+                raceState.prepareForLaunch(false, null, true, "/opt/a/libserica.so", true);
+        check(resA.allowSerica, "Session A reserves /opt/a/libserica.so");
+        eq(raceNativeMode[0], "explicit:/opt/a/libserica.so", "native configured to Session A path");
+
+        // While Session A is still preparing SAF, Session B tries to switch to /opt/b/libserica.so -> REJECTED!
+        boolean concurrentPathBThrew = false;
+        try {
+            raceState.prepareForLaunch(false, null, true, "/opt/b/libserica.so", true);
+        } catch (IllegalStateException e) {
+            concurrentPathBThrew = true;
+        }
+        check(concurrentPathBThrew, "Concurrent Session B with different Serica path B throws while Session A is active");
+        eq(raceNativeMode[0], "explicit:/opt/a/libserica.so", "Failed Session B never mutates native Serica binding");
+        check(!raceState.setSericaLibraryPath("/opt/b/libserica.so"), "Global path switch rejected while Session A reserved");
+        check(!raceState.setSericaLibraryPath(""), "Global disable rejected while Session A reserved");
+        check(!raceState.setSericaLibraryPath(null), "Global auto reset rejected while Session A reserved");
+        eq(raceNativeMode[0], "explicit:/opt/a/libserica.so", "Rejected global setters preserve Session A native binding");
+
+        // Concurrent per-session disable or identical path does NOT conflict with Session A
+        SelenisPlayerActivity.NativeLoaderState.LaunchReservation resDisable =
+                raceState.prepareForLaunch(false, null, true, "", true);
+        check(!resDisable.allowSerica, "Concurrent per-session disable allowed alongside Session A");
+        raceState.releaseLaunchReservation(resDisable);
+        SelenisPlayerActivity.NativeLoaderState.LaunchReservation resSameA =
+                raceState.prepareForLaunch(false, null, true, "/opt/a/libserica.so", true);
+        check(resSameA.allowSerica, "Concurrent launch with identical Serica path A allowed");
+        raceState.releaseLaunchReservation(resSameA);
+
+        // Session A reaches nativeCreate(): verification confirms binding is still /opt/a/libserica.so
+        raceState.verifySessionSericaBeforeCreate(resA);
+        raceState.releaseLaunchReservation(resA);
+        eq(raceState.activeReservationCount(), 0, "Session A reservation released cleanly");
+
+        // Verification of null or released reservation (even allowSerica=false) must fail loudly
+        boolean verifyNullThrew = false;
+        try {
+            raceState.verifySessionSericaBeforeCreate(null);
+        } catch (IllegalStateException e) {
+            verifyNullThrew = true;
+        }
+        check(verifyNullThrew, "verifySessionSericaBeforeCreate rejects null reservation");
+        boolean verifyReleasedThrew = false;
+        try {
+            raceState.verifySessionSericaBeforeCreate(resA);
+        } catch (IllegalStateException e) {
+            verifyReleasedThrew = true;
+        }
+        check(verifyReleasedThrew, "verifySessionSericaBeforeCreate rejects released reservation");
+        boolean verifyReleasedDisableThrew = false;
+        try {
+            raceState.verifySessionSericaBeforeCreate(resDisable);
+        } catch (IllegalStateException e) {
+            verifyReleasedDisableThrew = true;
+        }
+        check(verifyReleasedDisableThrew, "verifySessionSericaBeforeCreate rejects released disabled reservation");
+
+        // Once Session A finishes without loading Serica (e.g. pure 2D), Session B with /opt/b/libserica.so succeeds
+        SelenisPlayerActivity.NativeLoaderState.LaunchReservation resB =
+                raceState.prepareForLaunch(false, null, true, "/opt/b/libserica.so", true);
+        check(resB.allowSerica, "After Session A releases (unloaded), Session B can bind /opt/b/libserica.so");
+        eq(raceNativeMode[0], "explicit:/opt/b/libserica.so", "native updated to Session B after Session A released");
+        raceState.releaseLaunchReservation(resB);
+
+        // Active automatic-discovery session blocks concurrent explicit path override until released
+        check(raceState.setSericaLibraryPath(null), "reset to automatic when no active reservation");
+        SelenisPlayerActivity.NativeLoaderState.LaunchReservation resAuto =
+                raceState.prepareForLaunch(false, null, false, null, true);
+        boolean autoVsExplicitThrew = false;
+        try {
+            raceState.prepareForLaunch(false, null, true, "/opt/c/libserica.so", true);
+        } catch (IllegalStateException e) {
+            autoVsExplicitThrew = true;
+        }
+        check(autoVsExplicitThrew, "Active automatic session rejects concurrent explicit Serica path");
+        raceState.verifySessionSericaBeforeCreate(resAuto);
+        raceState.releaseLaunchReservation(resAuto);
+        eq(raceState.activeReservationCount(), 0, "all raceState reservations released");
+
+        // 8d. Round-3 Blocker #1: Direct public nativeSetSericaPath(byte[]) routes through
+        //     routeDirectNativeSericaPath and obeys identical active-session reservation checks.
+        final String[] jniNativeMode = {"automatic"};
+        final SelenisPlayerActivity.NativeLoaderState[] jniStateHolder = new SelenisPlayerActivity.NativeLoaderState[1];
+        SelenisPlayerActivity.SericaNativeBridge simulatedPublicJni = payload -> {
+            int action = jniStateHolder[0].routeDirectNativeSericaPath(payload);
+            if (action == 1) return true;
+            if (action != 2) return false;
+            if (payload == null) { jniNativeMode[0] = "automatic"; return true; }
+            if (payload.length == 0) { jniNativeMode[0] = "disabled"; return true; }
+            jniNativeMode[0] = "explicit:" + new String(payload, java.nio.charset.StandardCharsets.UTF_8);
+            return true;
+        };
+        jniStateHolder[0] = new SelenisPlayerActivity.NativeLoaderState(
+                new SelenisPlayerActivity.NativeLibraryLoader() {
+                    @Override public void loadPath(String p) {}
+                    @Override public void loadLibrary(String n) {}
+                },
+                simulatedPublicJni);
+        SelenisPlayerActivity.NativeLoaderState.LaunchReservation jniResA =
+                jniStateHolder[0].prepareForLaunch(false, null, true, "/opt/a/libserica.so", true);
+        eq(jniNativeMode[0], "explicit:/opt/a/libserica.so", "JNI joint fixture configured to A");
+        // Direct public nativeSetSericaPath(B / "" / null) MUST return false and NOT mutate native state!
+        check(!simulatedPublicJni.setSericaPath("/opt/b/libserica.so".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                "direct public nativeSetSericaPath(B) rejected while Session A holds A");
+        check(!simulatedPublicJni.setSericaPath(new byte[0]),
+                "direct public nativeSetSericaPath(\"\") rejected while Session A holds A");
+        check(!simulatedPublicJni.setSericaPath(null),
+                "direct public nativeSetSericaPath(null) rejected while Session A holds A");
+        eq(jniNativeMode[0], "explicit:/opt/a/libserica.so", "rejected direct JNI calls preserve native binding A");
+        eq(jniStateHolder[0].configuredSericaPath(), "/opt/a/libserica.so", "rejected direct JNI calls preserve Java binding A");
+        // Re-asserting identical A via direct public JNI succeeds idempotently
+        check(simulatedPublicJni.setSericaPath("/opt/a/libserica.so".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                "direct public nativeSetSericaPath(A) idempotent while Session A holds A");
+        jniStateHolder[0].verifySessionSericaBeforeCreate(jniResA);
+        jniStateHolder[0].releaseLaunchReservation(jniResA);
+        // Once Session A releases, direct public nativeSetSericaPath(B) succeeds and syncs Java state too!
+        check(simulatedPublicJni.setSericaPath("/opt/b/libserica.so".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                "direct public nativeSetSericaPath(B) succeeds after Session A releases");
+        eq(jniNativeMode[0], "explicit:/opt/b/libserica.so", "native updated to B after release");
+        eq(jniStateHolder[0].configuredSericaPath(), "/opt/b/libserica.so", "Java state synced with direct JNI update B");
+        // Direct public JNI rejects invalid relative / NUL / oversized paths
+        check(!simulatedPublicJni.setSericaPath("relative.so".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                "direct public JNI rejects relative path");
+        check(!simulatedPublicJni.setSericaPath("/opt/a\0b.so".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                "direct public JNI rejects embedded NUL");
+        byte[] hugeBytes = new byte[4097];
+        Arrays.fill(hugeBytes, (byte) 'x');
+        hugeBytes[0] = (byte) '/';
+        check(!simulatedPublicJni.setSericaPath(hugeBytes), "direct public JNI rejects >4096-byte path");
+        // Round-4 P1: Strict UTF-8 rejection (never stores U+FFFD in Java while C++ stores raw bytes)
+        check(!simulatedPublicJni.setSericaPath(new byte[]{'/', (byte) 0xFF, (byte) 0xFE, 'a'}),
+                "direct public JNI rejects invalid UTF-8 bytes 0xFF 0xFE");
+        check(!simulatedPublicJni.setSericaPath(new byte[]{'/', (byte) 0xC0, (byte) 0xAF, 'a'}),
+                "direct public JNI rejects overlong UTF-8 sequence");
+        check(!simulatedPublicJni.setSericaPath(new byte[]{'/', (byte) 0xE2, (byte) 0x82}),
+                "direct public JNI rejects truncated multi-byte UTF-8 sequence");
+        eq(jniNativeMode[0], "explicit:/opt/b/libserica.so", "invalid UTF-8 leaves native binding untouched");
+        eq(jniStateHolder[0].configuredSericaPath(), "/opt/b/libserica.so", "invalid UTF-8 leaves Java binding untouched");
+        // Round-4 P1: Private snapshot prevents caller buffer reuse / concurrent mutation from diverging Java vs C++
+        final byte[] mutableBuf = "/fixture/one".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        final byte[][] receivedNativePayload = {null};
+        final SelenisPlayerActivity.NativeLoaderState[] snapHolder = new SelenisPlayerActivity.NativeLoaderState[1];
+        SelenisPlayerActivity.SericaNativeBridge snapBridge = payload -> {
+            int action = snapHolder[0].routeDirectNativeSericaPath(payload);
+            if (action == 1) return true;
+            if (action != 2) return false;
+            // Mutate caller's original buffer in-place before native reads payload:
+            // because routeDirectNativeSericaPath made a private snapshot, payload must still be "/fixture/one".
+            byte[] two = "/fixture/two".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            System.arraycopy(two, 0, mutableBuf, 0, two.length);
+            receivedNativePayload[0] = payload;
+            return true;
+        };
+        snapHolder[0] = new SelenisPlayerActivity.NativeLoaderState(
+                new SelenisPlayerActivity.NativeLibraryLoader() {
+                    @Override public void loadPath(String p) {}
+                    @Override public void loadLibrary(String n) {}
+                },
+                snapBridge);
+        check(snapBridge.setSericaPath(mutableBuf), "snapshot direct JNI call succeeds");
+        check(receivedNativePayload[0] != mutableBuf, "native receives defensive copy, not caller mutable buffer");
+        eq(new String(receivedNativePayload[0], java.nio.charset.StandardCharsets.UTF_8), "/fixture/one",
+                "native observes original /fixture/one despite caller mutating buffer to /fixture/two");
+        eq(snapHolder[0].configuredSericaPath(), "/fixture/one",
+                "Java and native record identical /fixture/one snapshot");
+
+        // 9. P1 #5: Exported Activity refuses NATIVE_LIBRARY_DIR / SERICA_LIBRARY_PATH Intent extras
+        SelenisPlayerActivity.validateIntentNativeOverridesAllowed(false, true, true);
+        SelenisPlayerActivity.validateIntentNativeOverridesAllowed(true, false, false);
+        boolean exportedDirBlocked = false;
+        try { SelenisPlayerActivity.validateIntentNativeOverridesAllowed(true, true, false); }
+        catch (SecurityException e) { exportedDirBlocked = true; }
+        check(exportedDirBlocked, "exported Activity rejects NATIVE_LIBRARY_DIR extra");
+        boolean exportedSericaBlocked = false;
+        try { SelenisPlayerActivity.validateIntentNativeOverridesAllowed(true, false, true); }
+        catch (SecurityException e) { exportedSericaBlocked = true; }
+        check(exportedSericaBlocked, "exported Activity rejects SERICA_LIBRARY_PATH extra");
+
+        // 10. P1 #3 + SelenisHost configuration & LaunchConfig validation
+        SelenisHost.configureLibraryDir(dirA);
+        check(SelenisHost.configureSericaPath(""), "empty serica path accepted before native load");
+        check(SelenisHost.configureSericaPath(null), "null restores default serica resolution");
+        SelenisHost.configureLibraryDir(null);
+        boolean badNul = false;
+        try { SelenisHost.configureSericaPath("/tmp/a\0b.so"); } catch (IllegalArgumentException e) { badNul = true; }
+        check(badNul, "NUL in serica path rejected");
+        boolean badRelative = false;
+        try { SelenisHost.configureSericaPath("relative/libserica.so"); } catch (IllegalArgumentException e) { badRelative = true; }
+        check(badRelative, "relative serica path rejected");
+        StringBuilder huge = new StringBuilder("/");
+        for (int i = 0; i < 4200; i++) huge.append('a');
+        boolean badHuge = false;
+        try { SelenisHost.configureSericaPath(huge.toString()); } catch (IllegalArgumentException e) { badHuge = true; }
+        check(badHuge, "overlong (>4096 bytes) serica path rejected");
+
+        boolean badEmptyCfg = false;
+        try { new SelenisHost.LaunchConfig().validate(); } catch (IllegalArgumentException e) { badEmptyCfg = true; }
+        check(badEmptyCfg, "LaunchConfig without gamePath or documentTree rejected");
+        boolean badRelCfg = false;
+        try {
+            new SelenisHost.LaunchConfig().gamePath("/games/demo").sericaLibraryPath("libserica.so").validate();
+        } catch (IllegalArgumentException e) {
+            badRelCfg = true;
+        }
+        check(badRelCfg, "LaunchConfig rejects relative sericaLibraryPath");
+
+        SelenisHost.LaunchConfig okCfg = new SelenisHost.LaunchConfig()
+                .gamePath("/games/demo")
+                .saveDataPath("/saves/demo")
+                .nativeLibraryDir(dirA)
+                .sericaLibraryPath(fSerica.getCanonicalPath())
+                .allowSerica(true)
+                .backAction(SelenisPlayerActivity.BACK_ACTION_EXIT_CONFIRM)
+                .pcTouchCompat(SelenisPlayerActivity.PC_TOUCH_COMPAT_AUTO)
+                .debugHud(false);
+        okCfg.validate();
+        check(okCfg.sericaPathConfigured && fSerica.getCanonicalPath().equals(okCfg.sericaLibraryPath),
+                "LaunchConfig preserves explicit serica path");
     }
 
     private static void testDialogInputTouchTrackerAndBackPolicy() {
@@ -1874,6 +2400,119 @@ def resolve_locked_native_digests(lock_manifest: Path | None, lock_profile: str,
     return so_sha, serica_sha
 
 
+def parse_elf64_aarch64(data: bytes, label: str) -> dict:
+    assert len(data) >= 64 and data[:4] == b"\x7fELF", f"{label}: not an ELF binary"
+    assert data[4] == 2 and data[5] == 1, f"{label}: expected ELF64 little-endian"
+    e_machine = struct.unpack_from("<H", data, 18)[0]
+    assert e_machine == 183, f"{label}: expected EM_AARCH64 (183), got {e_machine}"
+    e_phoff, e_shoff = struct.unpack_from("<QQ", data, 32)
+    e_phentsize, e_phnum, e_shentsize, e_shnum = struct.unpack_from("<HHHH", data, 54)
+
+    pt_load_aligns = []
+    for idx in range(e_phnum):
+        off = e_phoff + idx * e_phentsize
+        p_type, _p_flags, _p_off, _p_vaddr, _p_paddr, _p_fsz, _p_msz, p_align = struct.unpack_from("<IIQQQQQQ", data, off)
+        if p_type == 1:  # PT_LOAD
+            pt_load_aligns.append(p_align)
+    assert pt_load_aligns, f"{label}: no PT_LOAD segments"
+    assert all(a == 0x4000 for a in pt_load_aligns), f"{label}: PT_LOAD p_align not 16 KiB: {[hex(a) for a in pt_load_aligns]}"
+
+    sections = []
+    for idx in range(e_shnum):
+        off = e_shoff + idx * e_shentsize
+        sections.append(struct.unpack_from("<IIQQQQIIQQ", data, off))
+
+    def read_cstr(blob: bytes, offset: int) -> str:
+        end = blob.find(b"\x00", offset)
+        return blob[offset:end if end >= 0 else len(blob)].decode("utf-8", errors="replace")
+
+    defined_funcs = set()
+    runpaths = []
+    dt_flags = 0
+    for sec in sections:
+        _sh_name, sh_type, _sh_flags, _sh_addr, sh_offset, sh_size, sh_link, _sh_info, _sh_align, sh_entsize = sec
+        if sh_type == 11 and sh_entsize >= 24:  # SHT_DYNSYM
+            str_sec = sections[sh_link]
+            dynstr = data[str_sec[4]:str_sec[4] + str_sec[5]]
+            for sym_off in range(sh_offset, sh_offset + sh_size, sh_entsize):
+                st_name, st_info, st_other, st_shndx, _st_val, _st_sz = struct.unpack_from("<IBBHQQ", data, sym_off)
+                bind = st_info >> 4
+                stype = st_info & 0xF
+                visibility = st_other & 0x3
+                # Only count defined GLOBAL/WEAK functions with dynamic visibility STV_DEFAULT(0) or STV_PROTECTED(3).
+                if st_shndx != 0 and bind in (1, 2) and stype == 2 and visibility in (0, 3):
+                    defined_funcs.add(read_cstr(dynstr, st_name))
+        elif sh_type == 6 and sh_entsize >= 16:  # SHT_DYNAMIC
+            str_sec = sections[sh_link]
+            dynstr = data[str_sec[4]:str_sec[4] + str_sec[5]]
+            for dyn_off in range(sh_offset, sh_offset + sh_size, sh_entsize):
+                d_tag, d_val = struct.unpack_from("<qQ", data, dyn_off)
+                if d_tag == 0:
+                    break
+                if d_tag == 29:  # DT_RUNPATH
+                    runpaths.append(read_cstr(dynstr, d_val))
+                elif d_tag == 30:  # DT_FLAGS
+                    dt_flags |= d_val
+    return {"defined_funcs": defined_funcs, "runpaths": runpaths, "dt_flags": dt_flags}
+
+
+def verify_elf_hidden_visibility_rejection(so_bytes: bytes, target_symbol: str):
+    """Negative self-test: patching a JNI export's st_other to STV_HIDDEN (2) must exclude it."""
+    mutated = bytearray(so_bytes)
+    _e_phoff, e_shoff = struct.unpack_from("<QQ", mutated, 32)
+    _e_phentsize, _e_phnum, e_shentsize, e_shnum = struct.unpack_from("<HHHH", mutated, 54)
+    sections = [
+        struct.unpack_from("<IIQQQQIIQQ", mutated, e_shoff + idx * e_shentsize)
+        for idx in range(e_shnum)
+    ]
+    patched = False
+    for sec in sections:
+        _sh_name, sh_type, _sh_flags, _sh_addr, sh_offset, sh_size, sh_link, _sh_info, _sh_align, sh_entsize = sec
+        if sh_type == 11 and sh_entsize >= 24:  # SHT_DYNSYM
+            str_sec = sections[sh_link]
+            dynstr = bytes(mutated[str_sec[4]:str_sec[4] + str_sec[5]])
+            for sym_off in range(sh_offset, sh_offset + sh_size, sh_entsize):
+                st_name = struct.unpack_from("<I", mutated, sym_off)[0]
+                end = dynstr.find(b"\x00", st_name)
+                name = dynstr[st_name:end if end >= 0 else len(dynstr)].decode("utf-8", errors="replace")
+                if name == target_symbol:
+                    mutated[sym_off + 5] = (mutated[sym_off + 5] & ~0x3) | 2  # STV_HIDDEN
+                    patched = True
+                    break
+        if patched:
+            break
+    assert patched, f"ELF visibility self-test failed to locate {target_symbol} in SHT_DYNSYM"
+    parsed = parse_elf64_aarch64(bytes(mutated), "self-test-hidden")
+    assert target_symbol not in parsed["defined_funcs"], (
+        f"parse_elf64_aarch64 failed to reject STV_HIDDEN symbol {target_symbol}"
+    )
+
+
+def verify_apk_native_elfs(apk_name: str, z: ZipFile, expected_libs: dict[str, str], expected_jni_exports: list[str]):
+    for lib_path in sorted(expected_libs.keys()):
+        raw_so = z.read(lib_path)
+        elf = parse_elf64_aarch64(raw_so, f"{apk_name}:{lib_path}")
+        if lib_path == "lib/arm64-v8a/libselenis_android.so":
+            java_exports = {name for name in elf["defined_funcs"] if name.startswith("Java_")}
+            expected_set = set(expected_jni_exports)
+            assert java_exports == expected_set, (
+                f"{apk_name}: ELF JNI export drift!\n"
+                f"Missing:    {sorted(expected_set - java_exports)}\n"
+                f"Unexpected: {sorted(java_exports - expected_set)}"
+            )
+            has_origin_runpath = any("$ORIGIN" in rp.split(":") for rp in elf["runpaths"])
+            assert has_origin_runpath, f"{apk_name}: libselenis_android.so missing $ORIGIN in DT_RUNPATH ({elf['runpaths']})"
+            assert (elf["dt_flags"] & 0x1) != 0, f"{apk_name}: libselenis_android.so missing DF_ORIGIN in DT_FLAGS"
+            verify_elf_hidden_visibility_rejection(
+                raw_so, "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeSetSericaPath"
+            )
+        elif lib_path == "lib/arm64-v8a/libserica.so":
+            assert "serica_query_runtime_api" in elf["defined_funcs"], (
+                f"{apk_name}: libserica.so missing exported serica_query_runtime_api"
+            )
+    print(f"ELF_BINARY_GATE_PASS {apk_name}: libs={len(expected_libs)} aarch64_16k=OK jni_exports={len(expected_jni_exports)} visibility_check=OK runpath=$ORIGIN")
+
+
 def verify_apks(
     tools: Path,
     out_dir: Path,
@@ -1883,8 +2522,27 @@ def verify_apks(
 ):
     manifest_doc = json.loads(MANIFEST_PATH.read_text("utf-8"))
     notice_inv = json.loads(NOTICE_INVENTORY.read_text("utf-8"))
-    identity = json.loads((out_dir / "identity.json").read_text("utf-8"))
+    identity_raw = (out_dir / "identity.json").read_text("utf-8")
+    identity = json.loads(identity_raw)
+    assert "/mnt/" not in identity_raw and "/home/" not in identity_raw, (
+        "identity.json must not contain host-local /mnt/ or /home/ build paths"
+    )
+    for forbidden_key in ("so_path", "serica_path", "companion_lib_dir"):
+        assert forbidden_key not in identity, f"identity.json must not embed host path key '{forbidden_key}'"
     assert sha256_file(NOTICE_INVENTORY) == manifest_doc["notice_inventory_sha256"].lower(), "notice-inventory.json digest mismatch"
+
+    rules_path = HERE / "host/android/engine/consumer-rules.pro"
+    assert rules_path.is_file(), f"Missing R8 keep rules: {rules_path}"
+    rules_text = rules_path.read_text("utf-8")
+    for required_rule in (
+        "SelenisPlayerActivity",
+        "presentDialog",
+        "onNativeExitRequested",
+        "routeDirectNativeSericaPath",
+        "FullscreenMovie",
+        "update(",
+    ):
+        assert required_rule in rules_text, f"consumer-rules.pro missing keep rule for {required_rule}"
 
     expected_libs = {
         f"lib/arm64-v8a/{name}": meta["sha256"].lower()
@@ -1912,7 +2570,7 @@ def verify_apks(
     assert "Selenis-player-arm64.apk" in apk_names, "Missing Selenis-player-arm64.apk in identity.json"
     for apk_name in apk_names:
         assert identity["packages"][apk_name]["activity_source_sha256"] == sha256_file(act_path), f"identity activity sha mismatch for {apk_name}"
-        assert identity["packages"][apk_name]["jni_descriptors_verified"] == 10, f"expected 10 JNI descriptors verified in {apk_name}"
+        assert identity["packages"][apk_name]["jni_descriptors_verified"] == 11, f"expected 11 JNI descriptors verified in {apk_name}"
     docs_path = host_dir / "GameDocuments.java"
     assert "/proc/self/fd" not in docs_path.read_text("utf-8"), "GameDocuments.java must never reopen /proc/self/fd"
 
@@ -1946,6 +2604,7 @@ def verify_apks(
                 for info in z.infolist()
                 if not info.is_dir() and not info.filename.startswith("META-INF/")
             }
+            verify_apk_native_elfs(apk_name, z, expected_libs, manifest_doc["native_api"]["jni_exports"])
         assert members["classes.dex"] == rec["classes_dex_sha256"], f"DEX digest mismatch for {apk_name}"
         for lib_path, digest in expected_libs.items():
             assert members.get(lib_path) == digest, f"Native lib mismatch in {apk_name}: {lib_path}"
@@ -1969,6 +2628,7 @@ def verify_jni_signatures(prod_cls: Path):
     found = {}
     found_present_dialog = False
     found_native_exit = False
+    found_route_serica = False
     for i, line in enumerate(lines):
         m = re.search(r"\bnative\b.*\b(native[A-Za-z0-9_]+)\(", line)
         if m and i + 1 < len(lines):
@@ -1979,9 +2639,12 @@ def verify_jni_signatures(prod_cls: Path):
             found_present_dialog = True
         if "onNativeExitRequested(" in line and i + 1 < len(lines) and "()V" in lines[i + 1]:
             found_native_exit = True
+        if "routeDirectNativeSericaPath(" in line and i + 1 < len(lines) and "([B)I" in lines[i + 1]:
+            found_route_serica = True
     assert found == EXPECTED_JNI_SIGNATURES, f"JNI signature drift!\nExpected: {EXPECTED_JNI_SIGNATURES}\nFound:    {found}"
     assert found_present_dialog, "Missing JNI callback presentDialog(J[B[BZZI)V!"
     assert found_native_exit, "Missing JNI callback onNativeExitRequested()V!"
+    assert found_route_serica, "Missing JNI callback routeDirectNativeSericaPath([B)I!"
     assert "parseDebugScriptStatus" not in out and "EXIT_STATUS_TERMINAL" not in out, "Unsafe status==15 polling must remain removed!"
 
     movie_out = subprocess.check_output(
@@ -1999,7 +2662,10 @@ def verify_jni_signatures(prod_cls: Path):
     assert found_movie == EXPECTED_MOVIE_JNI_SIGNATURES, (
         f"FullscreenMovie JNI drift!\nExpected: {EXPECTED_MOVIE_JNI_SIGNATURES}\nFound:    {found_movie}"
     )
-    print(f"JNI_SIGNATURES_PASS activity={len(found)} movie={len(found_movie)} presentDialog=OK onNativeExitRequested=OK")
+    print(
+        f"JNI_SIGNATURES_PASS activity={len(found)} movie={len(found_movie)} "
+        f"presentDialog=OK onNativeExitRequested=OK routeDirectNativeSericaPath=OK"
+    )
 
 
 def main():
@@ -2038,7 +2704,7 @@ def main():
     identity = json.loads((out_dir / "identity.json").read_text("utf-8"))
     assert manifest_doc["native_api"]["activity_descriptors"] == EXPECTED_JNI_SIGNATURES, "JNI descriptors drifted vs apk-manifest.json"
     assert manifest_doc["native_api"]["movie_descriptors"] == EXPECTED_MOVIE_JNI_SIGNATURES, "Movie JNI descriptors drifted vs apk-manifest.json"
-    assert len(manifest_doc["native_api"]["jni_exports"]) == 13, "Expected 13 JNI exports in apk-manifest.json"
+    assert len(manifest_doc["native_api"]["jni_exports"]) == 14, "Expected 14 JNI exports in apk-manifest.json"
     prod_rec = identity["packages"]["Selenis-player-arm64.apk"]
     print(
         f"APK_MANIFEST_PASS out_jni={prod_rec['libselenis_android_sha256'][:12]} "

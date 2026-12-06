@@ -5,7 +5,10 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.UriPermission;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -56,13 +59,23 @@ import android.widget.TextView;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 /** Surface and input owner for the independent Selenis runtime. */
@@ -85,13 +98,37 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
     public static final String PC_TOUCH_COMPAT_ON = "on";
     public static final String PC_TOUCH_COMPAT_OFF = "off";
     public static final String REDUCED_EFFECTS = "org.selenis.player.REDUCED_EFFECTS";
+    /** Optional directory containing host-managed libselenis_android.so and companion .so libraries. */
+    public static final String NATIVE_LIBRARY_DIR = "org.selenis.player.NATIVE_LIBRARY_DIR";
+    /** Optional explicit path for runtime-loaded libserica.so (empty string explicitly disables Serica). */
+    public static final String SERICA_LIBRARY_PATH = "org.selenis.player.SERICA_LIBRARY_PATH";
+    private static final String[] NATIVE_LIBRARY_LOAD_ORDER_ARRAY = {
+            "libc++_shared.so",
+            "libiconv.so",
+            "libavutil.so",
+            "libswresample.so",
+            "libswscale.so",
+            "libavcodec.so",
+            "libavformat.so",
+            "libselenis_android.so"
+    };
+    /** Required topological load order when loading companion .so files from host-managed paths (unmodifiable). */
+    public static final List<String> NATIVE_LIBRARY_LOAD_ORDER =
+            Collections.unmodifiableList(Arrays.asList(NATIVE_LIBRARY_LOAD_ORDER_ARRAY));
+    public static final String SERICA_LIBRARY_NAME = "libserica.so";
+    private static final int MAX_SERICA_PATH_BYTES = 4096;
     private static final int NATIVE_KEY_BACK = 8;
     private static final long SESSION_WAIT_TIMEOUT_MS = 2500L;
     private static final ConcurrentHashMap<String, Object> INSPECT_LOCKS = new ConcurrentHashMap<>();
     private static final Object SESSION_MONITOR = new Object();
     private static int activeNativeSessions;
-    private static volatile boolean nativeLoaded;
     private static volatile boolean nativeInspectMissing;
+    private static final NativeLoaderState NATIVE_STATE = new NativeLoaderState(
+            new NativeLibraryLoader() {
+                @Override public void loadPath(String absolutePath) { System.load(absolutePath); }
+                @Override public void loadLibrary(String shortName) { System.loadLibrary(shortName); }
+            },
+            SelenisPlayerActivity::nativeSetSericaPath);
 
     private PlayerDiagnostics diagnostics;
     private View loading;
@@ -100,6 +137,7 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
     private Handler render;
     private Choreographer choreographer;
     private long player;
+    private final AtomicReference<NativeLoaderState.LaunchReservation> launchReservation = new AtomicReference<>();
     private boolean sessionTracked;
     private boolean visible;
     private boolean surfaceReady;
@@ -137,11 +175,603 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
         }
     }
 
-    private static synchronized void ensureNativeLoaded() {
-        if (!nativeLoaded) {
-            System.loadLibrary("selenis_android");
-            nativeLoaded = true;
+    interface NativeLibraryLoader {
+        void loadPath(String absolutePath);
+        void loadLibrary(String shortName);
+    }
+
+    interface SericaNativeBridge {
+        boolean setSericaPath(byte[] path);
+    }
+
+    private static File normalizeFile(File file) {
+        if (file == null) return null;
+        try {
+            return file.getCanonicalFile();
+        } catch (IOException ignored) {
+            return file.getAbsoluteFile();
         }
+    }
+
+    static void validateSericaPath(String path, boolean allowNull) {
+        if (path == null) {
+            if (!allowNull) throw new IllegalArgumentException("Serica library path must not be null");
+            return;
+        }
+        if (path.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("Serica library path contains a NUL character");
+        }
+        if (path.isEmpty()) return;
+        if (!path.startsWith("/")) {
+            throw new IllegalArgumentException("Non-empty Serica library path must be an absolute path: " + path);
+        }
+        if (bytes(path).length > MAX_SERICA_PATH_BYTES) {
+            throw new IllegalArgumentException("Serica library path exceeds " + MAX_SERICA_PATH_BYTES + " UTF-8 bytes");
+        }
+    }
+
+    static void validateIntentNativeOverridesAllowed(
+            boolean activityExported, boolean hasNativeDirExtra, boolean hasSericaPathExtra) {
+        if (activityExported && (hasNativeDirExtra || hasSericaPathExtra)) {
+            throw new SecurityException(
+                    "Refusing NATIVE_LIBRARY_DIR / SERICA_LIBRARY_PATH Intent extras on an exported Activity.");
+        }
+    }
+
+    private static boolean isKnownLibrarySoname(String soname) {
+        if (SERICA_LIBRARY_NAME.equals(soname)) return true;
+        for (String known : NATIVE_LIBRARY_LOAD_ORDER_ARRAY) {
+            if (known.equals(soname)) return true;
+        }
+        return false;
+    }
+
+    static Map<String, String> resolveNativeLoadPlan(File dir, Map<String, File> overrides) {
+        Map<String, File> map = overrides == null ? Collections.emptyMap() : overrides;
+        Map<String, String> plan = new LinkedHashMap<>();
+        for (String soname : NATIVE_LIBRARY_LOAD_ORDER_ARRAY) {
+            File explicit = map.get(soname);
+            if (explicit != null) {
+                plan.put(soname, normalizeFile(explicit).getPath());
+            } else if (dir != null) {
+                File candidate = new File(dir, soname);
+                if (candidate.isFile()) {
+                    plan.put(soname, normalizeFile(candidate).getPath());
+                }
+            }
+        }
+        return plan;
+    }
+
+    /**
+     * Process-wide native loader state machine. Serializes configuration comparison, application,
+     * first load, partial-load retry, and Serica path synchronization under a single monitor.
+     */
+    static final class NativeLoaderState {
+        static final class LaunchReservation {
+            final long id;
+            final boolean allowSerica;
+            final boolean expectedSericaExplicit;
+            final String expectedSericaPath;
+
+            LaunchReservation(long id, boolean allowSerica, boolean expectedSericaExplicit, String expectedSericaPath) {
+                this.id = id;
+                this.allowSerica = allowSerica;
+                this.expectedSericaExplicit = expectedSericaExplicit;
+                this.expectedSericaPath = expectedSericaPath;
+            }
+        }
+
+        private final NativeLibraryLoader loader;
+        private final SericaNativeBridge sericaBridge;
+        private boolean frozen;
+        private boolean loaded;
+        private File configuredDir;
+        private Map<String, File> configuredOverrides = Collections.emptyMap();
+        private Map<String, String> frozenPlan;
+        private final Set<String> loadedLibraries = new HashSet<>();
+        private String lastLoadFailureLibrary;
+        private boolean configuredSericaExplicit;
+        private String configuredSericaPath;
+        private long nextReservationId;
+        private final Map<Long, LaunchReservation> activeReservations = new LinkedHashMap<>();
+        private volatile Thread nativeApplyThread;
+
+        NativeLoaderState(NativeLibraryLoader loader, SericaNativeBridge sericaBridge) {
+            this.loader = loader;
+            this.sericaBridge = sericaBridge;
+        }
+
+        synchronized boolean isFrozen() { return frozen; }
+        synchronized boolean isLoaded() { return loaded; }
+        synchronized String lastLoadFailureLibrary() { return lastLoadFailureLibrary; }
+        synchronized boolean isSericaExplicit() { return configuredSericaExplicit; }
+        synchronized String configuredSericaPath() { return configuredSericaPath; }
+        synchronized int activeReservationCount() { return activeReservations.size(); }
+
+        private static boolean sameSericaBinding(
+                boolean expA, String pathA, boolean expB, String pathB) {
+            if (expA != expB) return false;
+            if (!expA) return true;
+            if (Objects.equals(pathA, pathB)) return true;
+            if (pathA == null || pathB == null || pathA.isEmpty() || pathB.isEmpty()) return false;
+            return normalizeFile(new File(pathA)).equals(normalizeFile(new File(pathB)));
+        }
+
+        private boolean hasConflictingActiveReservationLocked(boolean nextExplicit, String nextPath) {
+            for (LaunchReservation reservation : activeReservations.values()) {
+                if (reservation.allowSerica && !sameSericaBinding(
+                        reservation.expectedSericaExplicit, reservation.expectedSericaPath,
+                        nextExplicit, nextPath)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean matchesFrozenDir(File normDir) {
+            if (configuredOverrides.isEmpty() && Objects.equals(configuredDir, normDir)) {
+                return true;
+            }
+            if (normDir == null) {
+                return frozenPlan != null && frozenPlan.isEmpty()
+                        && configuredDir == null && configuredOverrides.isEmpty();
+            }
+            Map<String, String> candidate = resolveNativeLoadPlan(normDir, Collections.emptyMap());
+            return !candidate.isEmpty() && candidate.equals(frozenPlan);
+        }
+
+        private boolean matchesFrozenOverrides(Map<String, File> normOverrides) {
+            Map<String, String> candidate = resolveNativeLoadPlan(null, normOverrides);
+            if (candidate.isEmpty()) {
+                return frozenPlan != null && frozenPlan.isEmpty()
+                        && configuredDir == null && configuredOverrides.isEmpty();
+            }
+            return candidate.equals(frozenPlan);
+        }
+
+        private String buildFrozenConflictMessage(String subject, String requested) {
+            StringBuilder sb = new StringBuilder();
+            sb.append("Cannot change ").append(subject);
+            if (requested != null) {
+                sb.append(" to '").append(requested).append('\'');
+            }
+            if (loaded) {
+                sb.append(" because native libraries are already loaded in this process");
+            } else {
+                sb.append(" because native loading is frozen after partially mapping libraries");
+                if (lastLoadFailureLibrary != null) {
+                    sb.append(" (last failure: ").append(lastLoadFailureLibrary).append(')');
+                }
+            }
+            sb.append("; start a new process to use a different native library set.");
+            return sb.toString();
+        }
+
+        synchronized void setNativeLibraryDir(File dir) {
+            if (dir != null) {
+                if (dir.getPath().isEmpty()) {
+                    throw new IllegalArgumentException("Native library directory path must not be empty");
+                }
+                if (dir.getPath().indexOf('\0') >= 0) {
+                    throw new IllegalArgumentException("Native library directory path contains a NUL character");
+                }
+            }
+            File normDir = normalizeFile(dir);
+            if (frozen) {
+                if (matchesFrozenDir(normDir)) {
+                    return;
+                }
+                throw new IllegalStateException(buildFrozenConflictMessage(
+                        "native library directory", normDir == null ? "<default>" : normDir.getPath()));
+            }
+            configuredDir = normDir;
+            configuredOverrides = Collections.emptyMap();
+        }
+
+        synchronized void setNativeLibraryPaths(Map<String, File> libraryFiles, File sericaLibrary) {
+            Map<String, File> copy = new LinkedHashMap<>();
+            boolean nextSericaExplicit = false;
+            String nextSericaPath = null;
+            if (libraryFiles != null) {
+                for (Map.Entry<String, File> entry : libraryFiles.entrySet()) {
+                    String key = entry.getKey();
+                    File value = entry.getValue();
+                    if (key == null || key.isEmpty() || value == null || value.getPath().isEmpty()) {
+                        throw new IllegalArgumentException("Library map entries must have non-empty SONAME and non-empty File");
+                    }
+                    if (value.getPath().indexOf('\0') >= 0) {
+                        throw new IllegalArgumentException("Library path contains a NUL character: " + key);
+                    }
+                    if (!isKnownLibrarySoname(key)) {
+                        throw new IllegalArgumentException("Unsupported library SONAME: " + key);
+                    }
+                    File normVal = normalizeFile(value);
+                    if (SERICA_LIBRARY_NAME.equals(key)) {
+                        nextSericaExplicit = true;
+                        nextSericaPath = normVal.getPath();
+                    } else {
+                        copy.put(key, normVal);
+                    }
+                }
+            }
+            if (sericaLibrary != null) {
+                if (sericaLibrary.getPath().isEmpty()) {
+                    throw new IllegalArgumentException("Serica library path must not be empty");
+                }
+                if (sericaLibrary.getPath().indexOf('\0') >= 0) {
+                    throw new IllegalArgumentException("Serica library path contains a NUL character");
+                }
+                nextSericaExplicit = true;
+                nextSericaPath = normalizeFile(sericaLibrary).getPath();
+            }
+            if (nextSericaExplicit) {
+                validateSericaPath(nextSericaPath, false);
+            }
+            Map<String, File> immutableCopy = copy.isEmpty() ? Collections.emptyMap() : Collections.unmodifiableMap(copy);
+            if (frozen) {
+                if (!matchesFrozenOverrides(immutableCopy)) {
+                    throw new IllegalStateException(buildFrozenConflictMessage("native library paths", null));
+                }
+                if (nextSericaExplicit) {
+                    if (!setSericaLibraryPath(nextSericaPath)) {
+                        throw new IllegalStateException(
+                                "Cannot switch libserica.so to '" + nextSericaPath
+                                        + "' after Serica has already been loaded; start a new process.");
+                    }
+                } else if (configuredSericaExplicit) {
+                    if (!setSericaLibraryPath(null)) {
+                        throw new IllegalStateException(
+                                "Cannot reset libserica.so to automatic discovery after Serica has already been loaded; start a new process.");
+                    }
+                }
+                return;
+            }
+            if (hasConflictingActiveReservationLocked(nextSericaExplicit, nextSericaPath)) {
+                throw new IllegalStateException(
+                        "Cannot change libserica.so binding while another Selenis session is active or starting.");
+            }
+            configuredDir = null;
+            configuredOverrides = immutableCopy;
+            configuredSericaExplicit = nextSericaExplicit;
+            configuredSericaPath = nextSericaPath;
+        }
+
+        synchronized boolean setSericaLibraryPath(String absolutePath) {
+            validateSericaPath(absolutePath, true);
+            boolean nextExplicit = (absolutePath != null);
+            if (hasConflictingActiveReservationLocked(nextExplicit, absolutePath)) {
+                return false;
+            }
+            if (loaded) {
+                // Only update Java state if the already-loaded native core accepts the new setting.
+                if (!applySericaToNativeLocked(nextExplicit, absolutePath)) {
+                    return false;
+                }
+            }
+            configuredSericaExplicit = nextExplicit;
+            configuredSericaPath = absolutePath;
+            return true;
+        }
+
+        private boolean applySericaToNativeLocked(boolean explicit, String path) {
+            byte[] payload;
+            if (!explicit) {
+                payload = null;
+            } else if (path == null || path.isEmpty()) {
+                payload = new byte[0];
+            } else {
+                payload = bytes(path);
+            }
+            return invokeSericaBridgeLocked(payload);
+        }
+
+        private boolean invokeSericaBridgeLocked(byte[] payload) {
+            Thread previous = nativeApplyThread;
+            nativeApplyThread = Thread.currentThread();
+            try {
+                return sericaBridge.setSericaPath(payload);
+            } catch (UnsatisfiedLinkError ignored) {
+                return false;
+            } finally {
+                nativeApplyThread = previous;
+            }
+        }
+
+        /**
+         * JNI entry guard invoked by nativeSetSericaPath(byte[]) so direct public JNI calls
+         * obey the same active-session reservation checks and keep Java/native state in sync.
+         * Returns 2 if the current thread is already inside NativeLoaderState (proceed to C++),
+         * 1 if accepted and synchronized, or 0 if rejected.
+         */
+        int routeDirectNativeSericaPath(byte[] payload) {
+            if (Thread.currentThread() == nativeApplyThread) {
+                return 2;
+            }
+            byte[] snapshot;
+            String decoded;
+            if (payload == null) {
+                snapshot = null;
+                decoded = null;
+            } else {
+                if (payload.length > MAX_SERICA_PATH_BYTES) {
+                    return 0;
+                }
+                snapshot = Arrays.copyOf(payload, payload.length);
+                for (byte b : snapshot) {
+                    if (b == 0) return 0;
+                }
+                if (snapshot.length == 0) {
+                    decoded = "";
+                } else {
+                    if (snapshot[0] != (byte) '/') return 0;
+                    try {
+                        decoded = StandardCharsets.UTF_8.newDecoder()
+                                .onMalformedInput(CodingErrorAction.REPORT)
+                                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                                .decode(ByteBuffer.wrap(snapshot))
+                                .toString();
+                    } catch (CharacterCodingException invalidUtf8) {
+                        return 0;
+                    }
+                }
+            }
+            return setSericaLibraryPathFromDirectJni(snapshot, decoded) ? 1 : 0;
+        }
+
+        private synchronized boolean setSericaLibraryPathFromDirectJni(byte[] snapshotPayload, String decodedPath) {
+            boolean nextExplicit = (decodedPath != null);
+            if (hasConflictingActiveReservationLocked(nextExplicit, decodedPath)) {
+                return false;
+            }
+            if (!invokeSericaBridgeLocked(snapshotPayload)) {
+                return false;
+            }
+            configuredSericaExplicit = nextExplicit;
+            configuredSericaPath = decodedPath;
+            return true;
+        }
+
+        synchronized void ensureLoaded() {
+            if (loaded) return;
+            Map<String, String> plan = frozen
+                    ? frozenPlan
+                    : resolveNativeLoadPlan(configuredDir, configuredOverrides);
+            for (Map.Entry<String, String> entry : plan.entrySet()) {
+                String soname = entry.getKey();
+                String libPath = entry.getValue();
+                if (loadedLibraries.contains(soname)) continue;
+                try {
+                    loader.loadPath(libPath);
+                } catch (LinkageError error) {
+                    lastLoadFailureLibrary = soname;
+                    UnsatisfiedLinkError wrapped = new UnsatisfiedLinkError(
+                            "Failed to load " + soname + " from " + libPath
+                                    + (error.getMessage() != null ? (": " + error.getMessage()) : ""));
+                    wrapped.initCause(error);
+                    throw wrapped;
+                } catch (RuntimeException error) {
+                    lastLoadFailureLibrary = soname;
+                    throw error;
+                }
+                if (!frozen) {
+                    frozen = true;
+                    frozenPlan = Collections.unmodifiableMap(new LinkedHashMap<>(plan));
+                }
+                loadedLibraries.add(soname);
+            }
+            if (!plan.containsKey("libselenis_android.so") && !loadedLibraries.contains("libselenis_android.so")) {
+                try {
+                    loader.loadLibrary("selenis_android");
+                } catch (LinkageError error) {
+                    lastLoadFailureLibrary = "libselenis_android.so";
+                    UnsatisfiedLinkError wrapped = new UnsatisfiedLinkError(
+                            "Failed to load libselenis_android.so from default linker namespace"
+                                    + (error.getMessage() != null ? (": " + error.getMessage()) : ""));
+                    wrapped.initCause(error);
+                    throw wrapped;
+                } catch (RuntimeException error) {
+                    lastLoadFailureLibrary = "libselenis_android.so";
+                    throw error;
+                }
+                if (!frozen) {
+                    frozen = true;
+                    frozenPlan = Collections.unmodifiableMap(new LinkedHashMap<>(plan));
+                }
+                loadedLibraries.add("libselenis_android.so");
+            }
+            loaded = true;
+            lastLoadFailureLibrary = null;
+            // Only forward explicit host Serica overrides; directory mode stays in native automatic
+            // discovery so sibling -> default linker namespace fallback works uniformly.
+            if (configuredSericaExplicit) {
+                String requestedPath = configuredSericaPath;
+                if (!applySericaToNativeLocked(true, requestedPath)) {
+                    configuredSericaExplicit = false;
+                    configuredSericaPath = null;
+                    if (requestedPath != null && !requestedPath.isEmpty()) {
+                        throw new IllegalStateException(
+                                "Loaded native runtime rejected explicit libserica.so path '" + requestedPath + "'.");
+                    }
+                }
+            }
+        }
+
+        /**
+         * Atomically validates Intent native/Serica overrides against process-level state and
+         * active/starting sessions, loads native libraries if needed, and reserves this launch's
+         * Serica binding until the session is created and torn down.
+         *
+         * Passing an empty string in SERICA_LIBRARY_PATH disables Serica strictly for this session
+         * without mutating process-wide Serica configuration; use setSericaLibraryPath("") for a
+         * process-wide disable.
+         */
+        synchronized LaunchReservation prepareForLaunch(
+                boolean hasNativeDirExtra,
+                String intentNativeDir,
+                boolean hasSericaPathExtra,
+                String intentSericaPath,
+                boolean requestedAllowSerica) {
+            if (hasNativeDirExtra) {
+                if (intentNativeDir == null || intentNativeDir.isEmpty()) {
+                    throw new IllegalArgumentException("NATIVE_LIBRARY_DIR extra must not be empty");
+                }
+                if (intentNativeDir.indexOf('\0') >= 0) {
+                    throw new IllegalArgumentException("NATIVE_LIBRARY_DIR extra contains a NUL character");
+                }
+            }
+            String normalizedSericaExtra = null;
+            if (hasSericaPathExtra) {
+                normalizedSericaExtra = intentSericaPath == null ? "" : intentSericaPath;
+                validateSericaPath(normalizedSericaExtra, false);
+            }
+
+            boolean perSessionDisable = hasSericaPathExtra && normalizedSericaExtra.isEmpty();
+            boolean effectiveAllowSerica = requestedAllowSerica && !perSessionDisable;
+            if (!hasSericaPathExtra && configuredSericaExplicit && "".equals(configuredSericaPath)) {
+                effectiveAllowSerica = false;
+            }
+            boolean applyExplicitSerica = effectiveAllowSerica && hasSericaPathExtra && !normalizedSericaExtra.isEmpty();
+
+            File prevDir = configuredDir;
+            boolean prevSericaExplicit = configuredSericaExplicit;
+            String prevSericaPath = configuredSericaPath;
+            boolean wasFrozen = frozen;
+
+            if (hasNativeDirExtra) {
+                File normDir = normalizeFile(new File(intentNativeDir));
+                if (frozen) {
+                    if (!matchesFrozenDir(normDir)) {
+                        throw new IllegalStateException(buildFrozenConflictMessage("NATIVE_LIBRARY_DIR", normDir.getPath()));
+                    }
+                } else {
+                    if (!configuredOverrides.isEmpty()) {
+                        Map<String, String> dirPlan = resolveNativeLoadPlan(normDir, Collections.emptyMap());
+                        Map<String, String> ovPlan = resolveNativeLoadPlan(null, configuredOverrides);
+                        if (dirPlan.isEmpty() || !dirPlan.equals(ovPlan)) {
+                            throw new IllegalStateException(
+                                    "Intent NATIVE_LIBRARY_DIR ('" + normDir.getPath()
+                                            + "') conflicts with pre-configured per-library overrides.");
+                        }
+                    } else if (configuredDir != null && !configuredDir.equals(normDir)) {
+                        throw new IllegalStateException(
+                                "Intent NATIVE_LIBRARY_DIR ('" + normDir.getPath()
+                                        + "') conflicts with pre-configured native library directory ('"
+                                        + configuredDir.getPath() + "').");
+                    } else {
+                        configuredDir = normDir;
+                    }
+                }
+            }
+
+            if (applyExplicitSerica && hasConflictingActiveReservationLocked(true, normalizedSericaExtra)) {
+                if (!wasFrozen && !frozen) {
+                    configuredDir = prevDir;
+                }
+                throw new IllegalStateException(
+                        "Cannot switch libserica.so to '" + normalizedSericaExtra
+                                + "' while another Selenis session is active or starting with a different Serica binding.");
+            }
+
+            if (!loaded) {
+                if (applyExplicitSerica) {
+                    configuredSericaExplicit = true;
+                    configuredSericaPath = normalizedSericaExtra;
+                }
+                try {
+                    ensureLoaded();
+                } catch (LinkageError | RuntimeException error) {
+                    if (!wasFrozen && !frozen) {
+                        configuredDir = prevDir;
+                        configuredSericaExplicit = prevSericaExplicit;
+                        configuredSericaPath = prevSericaPath;
+                    }
+                    throw error;
+                }
+            } else if (applyExplicitSerica) {
+                if (!setSericaLibraryPath(normalizedSericaExtra)) {
+                    throw new IllegalStateException(
+                            "Cannot switch libserica.so to '" + normalizedSericaExtra
+                                    + "' after Serica has already been loaded in this process; start a new process.");
+                }
+            }
+
+            long resId = ++nextReservationId;
+            LaunchReservation reservation = new LaunchReservation(
+                    resId,
+                    effectiveAllowSerica,
+                    effectiveAllowSerica && configuredSericaExplicit,
+                    effectiveAllowSerica ? configuredSericaPath : null);
+            activeReservations.put(resId, reservation);
+            return reservation;
+        }
+
+        synchronized void verifySessionSericaBeforeCreate(LaunchReservation reservation) {
+            if (reservation == null) {
+                throw new IllegalStateException(
+                        "Selenis launch reservation is missing before native session creation.");
+            }
+            if (!activeReservations.containsKey(reservation.id)) {
+                throw new IllegalStateException(
+                        "Selenis launch reservation was released before native session creation.");
+            }
+            if (!reservation.allowSerica) return;
+            if (!sameSericaBinding(
+                    reservation.expectedSericaExplicit, reservation.expectedSericaPath,
+                    configuredSericaExplicit, configuredSericaPath)) {
+                throw new IllegalStateException(
+                        "Active libserica.so binding changed before native session creation.");
+            }
+            if (loaded && !applySericaToNativeLocked(
+                    reservation.expectedSericaExplicit, reservation.expectedSericaPath)) {
+                throw new IllegalStateException(
+                        "Native runtime rejected reserved libserica.so binding before session creation.");
+            }
+        }
+
+        synchronized void releaseLaunchReservation(LaunchReservation reservation) {
+            if (reservation != null) {
+                activeReservations.remove(reservation.id);
+            }
+        }
+    }
+
+    /**
+     * Configure a host-managed directory holding libselenis_android.so and optional companion
+     * .so libraries (loaded in strict dependency order). Passing null restores default
+     * System.loadLibrary("selenis_android") resolution. Once native loading is frozen in this
+     * process, repeating an identical configuration succeeds and a conflicting one throws.
+     */
+    public static void setNativeLibraryDir(File dir) {
+        NATIVE_STATE.setNativeLibraryDir(dir);
+    }
+
+    /**
+     * Configure explicit per-library file paths (keyed by SONAME such as "libselenis_android.so",
+     * "libavcodec.so", "libc++_shared.so") and an optional explicit libserica.so file.
+     * Libraries omitted from the map are resolved from the host's default linker namespace.
+     */
+    public static void setNativeLibraryPaths(Map<String, File> libraryFiles, File sericaLibrary) {
+        NATIVE_STATE.setNativeLibraryPaths(libraryFiles, sericaLibrary);
+    }
+
+    /**
+     * Configure an explicit absolute path for runtime-loaded libserica.so. Pass an empty string
+     * to explicitly disable Serica loading, or null to restore automatic discovery (same directory
+     * as libselenis_android.so, then default linker namespace). Returns false without modifying
+     * state if libserica.so is already loaded with a different binding.
+     */
+    public static boolean setSericaLibraryPath(String absolutePath) {
+        return NATIVE_STATE.setSericaLibraryPath(absolutePath);
+    }
+
+    @SuppressWarnings("unused") // Called by JNI nativeSetSericaPath to unify binding constraints.
+    private static int routeDirectNativeSericaPath(byte[] path) {
+        return NATIVE_STATE.routeDirectNativeSericaPath(path);
+    }
+
+    private static void ensureNativeLoaded() {
+        NATIVE_STATE.ensureLoaded();
     }
 
     /**
@@ -178,7 +808,7 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
         }
         try {
             ensureNativeLoaded();
-        } catch (LinkageError error) {
+        } catch (LinkageError | RuntimeException error) {
             String msg = error.getMessage();
             return GameInspection.hostIoError(
                     "无法加载内核运行库 libselenis_android.so" + (msg != null && !msg.isEmpty() ? (": " + msg) : ""));
@@ -216,15 +846,34 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
         return (mount != null && mount.hasLooseFiles()) ? bytes(mount.directory.getPath()) : null;
     }
 
+    private boolean isActivityExported() {
+        try {
+            ActivityInfo info = getPackageManager().getActivityInfo(getComponentName(), 0);
+            return info != null && info.exported;
+        } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
+            return true;
+        }
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         try {
-            ensureNativeLoaded();
-            String path = getIntent().getStringExtra(GAME_PATH);
-            String uri = getIntent().getStringExtra(DOCUMENT_TREE);
+            Intent intent = getIntent();
+            boolean hasNativeDirExtra = intent != null && intent.hasExtra(NATIVE_LIBRARY_DIR);
+            String intentNativeDir = hasNativeDirExtra ? intent.getStringExtra(NATIVE_LIBRARY_DIR) : null;
+            boolean hasSericaPathExtra = intent != null && intent.hasExtra(SERICA_LIBRARY_PATH);
+            String intentSericaPath = hasSericaPathExtra ? intent.getStringExtra(SERICA_LIBRARY_PATH) : null;
+            validateIntentNativeOverridesAllowed(isActivityExported(), hasNativeDirExtra, hasSericaPathExtra);
+            boolean requestedAllowSerica = intent == null || intent.getBooleanExtra(EXTERNAL_SERICA, true);
+            NativeLoaderState.LaunchReservation reservation = NATIVE_STATE.prepareForLaunch(
+                    hasNativeDirExtra, intentNativeDir,
+                    hasSericaPathExtra, intentSericaPath,
+                    requestedAllowSerica);
+            launchReservation.set(reservation);
+            String path = intent != null ? intent.getStringExtra(GAME_PATH) : null;
+            String uri = intent != null ? intent.getStringExtra(DOCUMENT_TREE) : null;
             if (uri == null && (path == null || path.isEmpty())) throw new IOException("未选择游戏目录");
             File game = uri == null ? new File(path).getCanonicalFile() : null;
-            boolean allowSerica = getIntent().getBooleanExtra(EXTERNAL_SERICA, true);
             File root = new File(getFilesDir(), "selenis");
             if (!root.isDirectory() && !root.mkdirs() && !root.isDirectory()) {
                 throw new IOException("Cannot create Selenis storage");
@@ -247,12 +896,7 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
             if (Build.VERSION.SDK_INT >= 33) {
                 backInvokedCallback = Api33BackHelper.register(this, this::handleBackAction);
             }
-            thread = new HandlerThread("Selenis");
-            thread.start();
-            render = new Handler(thread.getLooper());
-
             SurfaceView view = new SurfaceView(this);
-            view.getHolder().addCallback(this);
             view.setOnTouchListener((target, event) -> dispatchTouch(event));
             FrameLayout contents = new FrameLayout(this);
             contents.setBackgroundColor(0xFF0A1412);
@@ -263,20 +907,35 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
             }
             if (getIntent().getBooleanExtra(DEBUG_HUD, false))
                 diagnostics = new PlayerDiagnostics(this, contents);
-            enqueue(() -> {
-                choreographer = Choreographer.getInstance();
-                if (uri == null) {
-                    createPlayerSession(bytes(game.getPath()), bytes(store.getCanonicalPath()), allowSerica, null, null);
-                } else {
-                    try (GameDocuments mount = new GameDocuments(this, Uri.parse(uri), () -> closing)) {
-                        createPlayerSession(bytes(mount.directory.getPath()), bytes(store.getCanonicalPath()),
-                                allowSerica, mount.names.toArray(new byte[0][]), mount.descriptors());
-                    }
-                }
-            });
             setContentView(contents);
             applyImmersiveMode();
+            thread = new HandlerThread("Selenis");
+            thread.start();
+            render = new Handler(thread.getLooper());
+            view.getHolder().addCallback(this);
+            enqueue(() -> {
+                boolean created = false;
+                try {
+                    choreographer = Choreographer.getInstance();
+                    if (uri == null) {
+                        createPlayerSession(reservation, bytes(game.getPath()), bytes(store.getCanonicalPath()), null, null);
+                    } else {
+                        try (GameDocuments mount = new GameDocuments(this, Uri.parse(uri), () -> closing)) {
+                            createPlayerSession(reservation, bytes(mount.directory.getPath()), bytes(store.getCanonicalPath()),
+                                    mount.names.toArray(new byte[0][]), mount.descriptors());
+                        }
+                    }
+                    created = player != 0;
+                } finally {
+                    if (!created) releaseLaunchReservation();
+                }
+            });
         } catch (RuntimeException | IOException | LinkageError error) {
+            HandlerThread failedWorker = thread;
+            thread = null;
+            render = null;
+            if (failedWorker != null) failedWorker.quitSafely();
+            releaseLaunchReservation();
             showFailure(error);
         }
     }
@@ -313,12 +972,22 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
         }
     }
 
-    private void createPlayerSession(byte[] gameArg, byte[] storeArg, boolean allowSerica,
+    private void releaseLaunchReservation() {
+        NativeLoaderState.LaunchReservation reservation = launchReservation.getAndSet(null);
+        NATIVE_STATE.releaseLaunchReservation(reservation);
+    }
+
+    private void createPlayerSession(NativeLoaderState.LaunchReservation reservation,
+                                     byte[] gameArg, byte[] storeArg,
                                      byte[][] namesArg, int[] fdsArg) {
-        if (!acquireSessionSlot()) return;
+        if (!acquireSessionSlot()) {
+            releaseLaunchReservation();
+            return;
+        }
         boolean kept = false;
         try {
-            long handle = nativeCreate(gameArg, storeArg, allowSerica, namesArg, fdsArg);
+            NATIVE_STATE.verifySessionSericaBeforeCreate(reservation);
+            long handle = nativeCreate(gameArg, storeArg, reservation.allowSerica, namesArg, fdsArg);
             if (closing) {
                 if (handle != 0) {
                     try { nativeDestroy(handle); } catch (RuntimeException ignored) {}
@@ -328,7 +997,10 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
                 kept = true;
             }
         } finally {
-            if (!kept) releaseSessionSlot();
+            if (!kept) {
+                releaseSessionSlot();
+                releaseLaunchReservation();
+            }
         }
     }
 
@@ -557,6 +1229,7 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
                     if (dead != 0) nativeDestroy(dead);
                 } finally {
                     releaseSessionSlot();
+                    releaseLaunchReservation();
                     if (quitWorker && worker != null) worker.quitSafely();
                     released.countDown();
                 }
@@ -569,10 +1242,12 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
                 }
             } else {
                 releaseSessionSlot();
+                releaseLaunchReservation();
                 if (quitWorker && worker != null) worker.quitSafely();
             }
         } else {
             releaseSessionSlot();
+            releaseLaunchReservation();
         }
     }
 
@@ -1294,6 +1969,7 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
     private static byte[] bytes(String value) { return value.getBytes(StandardCharsets.UTF_8); }
     private static String decode(byte[] value) { return new String(value, StandardCharsets.UTF_8); }
 
+    public static native boolean nativeSetSericaPath(byte[] path);
     public static native byte[] nativeInspect(byte[] game, byte[][] names, int[] descriptors);
 
     private native long nativeCreate(byte[] game, byte[] store, boolean allowSerica, byte[][] names, int[] descriptors);

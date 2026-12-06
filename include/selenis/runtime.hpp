@@ -258,6 +258,10 @@ struct RuntimeOptions {
     CommandErrorPolicy command_error_policy = CommandErrorPolicy::strict;
     // One host can opt out before discovery, even if the module is installed.
     bool allow_serica_provider = true;
+    // Defer loading the optional Serica provider when allowed by the host but
+    // the mounted game has no E-mote resources, preserving Lua method
+    // visibility without triggering dlopen("libserica.so").
+    bool defer_serica_provider = false;
     bool enable_psb_emote = false;
     // Optional E-mote GPU raster service, separate from ordinary layer rendering.
     std::shared_ptr<serica::PsbFrameRenderer> psb_frame_renderer;

@@ -22,5 +22,5 @@ struct GameInspection {
 };
 
 GameInspection inspect_android_game(const Resources& resources, std::string_view boot,
-                                    std::size_t pack_count);
+                                    std::size_t pack_count, bool probe_emote = true);
 }

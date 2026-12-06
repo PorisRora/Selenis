@@ -31,8 +31,8 @@
 - **双 Bank 保留式场景图与精确状态提交**：图层树维护独立的 `CURRENT` / `NEXT` 状态槽与确定性翻转语义，完整支持图层合成编辑（`lyedit`）、属性缓动（`lytween`）、规则图遮罩过渡、紧急回避遮罩（`avoid`）及 `debugSkip` 状态重建。
 - **跨平台 HLSL → SPIR-V → GLSL 着色器管线**：内置 `glslang`、`SPIRV-Tools` 与 `SPIRV-Cross`，将原生 HLSL 特效着色器在运行时转译为兼容 OpenGL ES 2.0 / 3.0 的 GLSL 程序，同时保留软件 CPU 参考渲染器用于像素级回归验证。
 - **高吞吐解码与轻量化媒体栈**：静态链接 `libdeflate 1.27` 加速 PNG 像素解压、`libjpeg-turbo 2.1.5`（Arm NEON SIMD）加速大图解码、`FreeType 2.13.2` 排版注音与描边文本，并动态链接 `FFmpeg 6.1.1` 承载全屏与图层内嵌视频。
-- **零常驻开销的 E-mote 扩展**：Android 端 `libselenis_android.so` 编译期仅依赖 `Serica::Headers`，运行到实际包含 PSB/E-mote 的场景时才 `dlopen("libserica.so")` 并校验 ABI 版本与结构体尺寸；纯 2D 作品零加载开销。
-- **现代 Android 宿主工程**：全面满足 Android API 28+ 与 **16 KiB ELF 页对齐**规范；提供「隔离模式 / 官核共享模式」双存档体系（含官核格式导入导出）、多主题启动台以及可一键开关的游戏内实时性能 HUD（FPS / P95 / 最长单帧 / 原生堆）。
+- **零常驻开销的 E-mote 扩展**：Android 端 `libselenis_android.so` 编译期仅依赖 `Serica::Headers`，仅在启动实际包含 PSB/E-mote 资源的作品时才按需 `dlopen("libserica.so")` 并校验 ABI 版本与结构体尺寸；支持宿主通过 `SelenisHost` / `nativeSetSericaPath` 自定义全部 `.so` 路径与同目录自动发现，纯 2D 作品零加载开销。
+- **现代 Android 宿主工程**：全面满足 Android API 28+ 与 **16 KiB ELF 页对齐**规范；提供「隔离模式 / 官核共享模式」双存档体系（含官核格式导入导出）、公开的外部宿主接入 API（详见 [Android 宿主集成指南](docs/ANDROID_HOST_INTEGRATION.md)）、多主题启动台以及可一键开关的游戏内实时性能 HUD（FPS / P95 / 最长单帧 / 原生堆）。
 
 ---
 
@@ -139,7 +139,7 @@ python3 -B android/verify_host_and_ui.py --out-dir out-apk --allow-custom-signer
 
 ## 合同测试（Linux ASan + UBSan）
 
-`tests/android_host_contracts` 与 `tests/debug_skip` 支持独立或联合挂载至 CMake 工程，配合 `-DSELENIS_SANITIZERS=ON` 通过 `ctest --output-on-failure` 运行 9 组内存与契约回归测试。Android 宿主与启动台另含 `android/verify_host_and_ui.py`（475 项 JVM 断言与 10+3 JNI 签名核验）。
+`tests/android_host_contracts` 与 `tests/debug_skip` 支持独立或联合挂载至 CMake 工程，配合 `-DSELENIS_SANITIZERS=ON` 通过 `ctest --output-on-failure` 运行 9 组内存与契约回归测试。Android 宿主与启动台另含 `android/verify_host_and_ui.py`（全量 JVM 契约断言与 11+3 JNI 签名核验）。
 
 ---
 

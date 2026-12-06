@@ -160,8 +160,8 @@ bool inspection_psb(const Resources& resources, View name) {
     const auto mirror = std::filesystem::u8path(path.begin(), path.begin() + slash);
     return mirror.is_absolute() && mirror.parent_path().filename() == "game-inspect";
 }
-void record_name(GameInspection& result, const Resources& resources, View name) {
-    if (!result.has_emote && inspection_psb(resources, name)) result.has_emote = true;
+void record_name(GameInspection& result, const Resources& resources, View name, bool probe_emote) {
+    if (probe_emote && !result.has_emote && inspection_psb(resources, name)) result.has_emote = true;
     constexpr View prefix = "system/table/list_";
     if (name.substr(0,prefix.size()) != prefix || !ends(name,".tbl")) return;
     const auto stem = name.substr(prefix.size(),name.size()-prefix.size()-4);
@@ -195,10 +195,11 @@ std::string array(const std::set<std::string>& values) {
 }
 }
 
-GameInspection inspect_android_game(const Resources& resources, std::string_view boot, std::size_t pack_count) {
+GameInspection inspect_android_game(const Resources& resources, std::string_view boot, std::size_t pack_count,
+                                    bool probe_emote) {
     GameInspection out;
     out.pack_count=pack_count;
-    resources.any_indexed_file([&](View name) { record_name(out,resources,name); return false; });
+    resources.any_indexed_file([&](View name) { record_name(out,resources,name,probe_emote); return false; });
     if (!resources.contains(boot)) {
         out.status="blocked_missing_entry"; out.reason_code="MISSING_ENTRY";
         out.detail="Configured BOOT entry is missing: "+std::string(boot);

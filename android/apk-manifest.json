@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "release": "0.1.0",
+  "release": "0.1.1",
   "project_license": "GPL-3.0-or-later",
   "package_id": "org.selenis.player",
   "preview_package_id": "org.selenis.uipreview",
@@ -10,7 +10,7 @@
   "page_alignment_kib": 16,
   "signer_sha256": "9de19a4356f8c9d7526f9c6200883ef851dedfb28d602454fadf4ed9e0f89cef",
   "notice_inventory": "notice-inventory.json",
-  "notice_inventory_sha256": "3ac1cebc8866bafebf2bd9c5fca460157df4bc0343ca966a0bf16df58e15b415",
+  "notice_inventory_sha256": "70e941beb71f6f1669ddb73d3a301e86b927a7a7a86afd432fcd69bf37660ec9",
   "notice_file_count": 38,
   "native_api": {
     "activity_descriptors": {
@@ -23,7 +23,8 @@
       "nativeInspect": "([B[[B[I)[B",
       "nativeKey": "(JIZ)V",
       "nativeSurface": "(JLandroid/view/Surface;)V",
-      "nativeTouch": "(JIIFF)V"
+      "nativeTouch": "(JIIFF)V",
+      "nativeSetSericaPath": "([B)Z"
     },
     "movie_descriptors": {
       "sourceSize": "(J)J",
@@ -42,12 +43,14 @@
       "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeFrame",
       "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeInspect",
       "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeKey",
+      "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeSetSericaPath",
       "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeSurface",
       "Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_nativeTouch"
     ],
     "callbacks": [
       "presentDialog(J[B[BZZI)V",
-      "onNativeExitRequested()V"
+      "onNativeExitRequested()V",
+      "routeDirectNativeSericaPath([B)I"
     ]
   },
   "companion_libraries": {
@@ -82,8 +85,8 @@
   },
   "baseline_reference_native": {
     "libselenis_android.so": {
-      "bytes": 17430704,
-      "sha256": "a955f4c82b3d668934b7072d88bfd3fc5144e3bc96c75dd061b7d967e1b145ae"
+      "bytes": 17436336,
+      "sha256": "54068dbbd5a695b31e63373d3460d322cd93ed8ac9ffb577d16e8bc5947ba702"
     },
     "libserica.so": {
       "bytes": 914624,

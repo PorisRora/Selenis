@@ -2,6 +2,7 @@
 #include "selenis/gles_renderer.hpp"
 #include "selenis/game_inspection.hpp"
 #include "selenis/mounted_emote.hpp"
+#include "selenis/serica_feature.hpp"
 #include "packaged_game.hpp"
 #include "selenis/runtime.hpp"
 #include "android_audio_reconnect.hpp"
@@ -296,7 +297,7 @@ public:
         options.host_drives_touch_clock = true;
         options.pc_touch_compat = touch_mode == TouchPolicy::on;
         if (touch_mode == TouchPolicy::automatic) {
-            const auto inspection = inspect_android_game(*game_.resources, game_.boot, game_.packs.size());
+            const auto inspection = inspect_android_game(*game_.resources, game_.boot, game_.packs.size(), false);
             options.pc_touch_compat = inspection.can_launch && inspection.script_os_mode == "forced_windows";
         }
         options.screen_dimensions = ScreenDimensions{game_.display.width, game_.display.height};
@@ -350,9 +351,13 @@ public:
         options.capture_displayed_frame = [renderer = renderer_](RenderLimits limits) {
             return renderer->capture_displayed(limits);
         };
-        options.allow_serica_provider = allow_serica;
-        provider_status_ = allow_serica ? serica_provider_status() : "disabled";
-        options.enable_psb_emote = allow_serica && has_mounted_psb_emote(*game_.resources);
+        const bool serica_permitted = allow_serica && !serica_explicitly_disabled();
+        const bool game_has_emote = serica_permitted && has_mounted_psb_resources(*game_.resources);
+        const bool serica_ready = game_has_emote && serica_available();
+        options.allow_serica_provider = serica_permitted;
+        options.defer_serica_provider = serica_permitted && !game_has_emote;
+        options.enable_psb_emote = serica_ready;
+        provider_status_ = !serica_permitted ? "disabled" : (game_has_emote ? serica_provider_status() : "deferred");
         emote_enabled_ = options.enable_psb_emote;
         __android_log_print(ANDROID_LOG_INFO, log_tag, "Serica provider=%s game_emote=%d",
                             provider_status_, emote_enabled_);
@@ -648,6 +653,50 @@ template<class Call> void checked(JNIEnv* env, Call call) {
 }
 
 #define SELENIS_METHOD(name) Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_##name
+
+extern "C" JNIEXPORT jboolean JNICALL SELENIS_METHOD(nativeSetSericaPath)(JNIEnv* env, jclass cls, jbyteArray path) {
+    try {
+        // Route direct calls through SelenisPlayerActivity's managed loader state so both
+        // SelenisHost.configureSericaPath() and nativeSetSericaPath() enforce identical active-session
+        // reservation constraints and keep Java/native state synchronized.
+        if (cls) {
+            const auto route = env->GetStaticMethodID(cls, "routeDirectNativeSericaPath", "([B)I");
+            if (route) {
+                const jint action = env->CallStaticIntMethod(cls, route, path);
+                if (env->ExceptionCheck()) {
+                    env->ExceptionClear();
+                    return JNI_FALSE;
+                }
+                if (action == 1) return JNI_TRUE;
+                if (action != 2) return JNI_FALSE;
+                // action == 2: caller is already inside NativeLoaderState; proceed directly below.
+            } else {
+                // Only fall through to bare-JNI mode when GetStaticMethodID failed specifically
+                // with NoSuchMethodError (pure-JNI host without SelenisPlayerActivity's callback);
+                // any other failure (e.g. OutOfMemoryError) fails closed without bypassing guards.
+                jthrowable pending = env->ExceptionOccurred();
+                if (!pending) return JNI_FALSE;
+                env->ExceptionClear();
+                jclass no_such_method = env->FindClass("java/lang/NoSuchMethodError");
+                const bool missing_callback = no_such_method && env->IsInstanceOf(pending, no_such_method);
+                if (env->ExceptionCheck()) env->ExceptionClear();
+                if (no_such_method) env->DeleteLocalRef(no_such_method);
+                env->DeleteLocalRef(pending);
+                if (!missing_callback) return JNI_FALSE;
+            }
+        }
+        // null resets to automatic discovery; empty byte[] explicitly disables; non-empty UTF-8 sets explicit absolute path.
+        if (!path) return selenis::reset_serica_library_path() ? JNI_TRUE : JNI_FALSE;
+        const auto len = env->GetArrayLength(path);
+        if (len < 0 || len > 4096) return JNI_FALSE;
+        if (len == 0) return selenis::configure_serica_library_path(std::string_view{}) ? JNI_TRUE : JNI_FALSE;
+        const auto value = utf8(env, path);
+        if (env->ExceptionCheck()) return JNI_FALSE;
+        return selenis::configure_serica_library_path(value) ? JNI_TRUE : JNI_FALSE;
+    } catch (...) {
+        return JNI_FALSE;
+    }
+}
 
 extern "C" JNIEXPORT jbyteArray JNICALL SELENIS_METHOD(nativeInspect)(JNIEnv* env, jclass, jbyteArray game, jobjectArray names, jintArray fds) {
     try {

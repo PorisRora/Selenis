@@ -138,8 +138,8 @@ def build_variant(
     actual_activity_sha = sha256_file(host_java_dir / "SelenisPlayerActivity.java")
 
     expected_jni_descriptors = manifest_doc["native_api"]["activity_descriptors"]
-    if len(expected_jni_descriptors) != 10:
-        raise RuntimeError(f"Expected 10 JNI descriptors in apk-manifest.json, got {len(expected_jni_descriptors)}")
+    if len(expected_jni_descriptors) != 11:
+        raise RuntimeError(f"Expected 11 JNI descriptors in apk-manifest.json, got {len(expected_jni_descriptors)}")
     expected_movie_descriptors = manifest_doc["native_api"]["movie_descriptors"]
     if len(expected_movie_descriptors) != 3:
         raise RuntimeError(f"Expected 3 FullscreenMovie JNI descriptors, got {len(expected_movie_descriptors)}")
@@ -271,6 +271,7 @@ def build_variant(
         found_jni = {}
         found_present_dialog = False
         found_native_exit = False
+        found_route_serica = False
         for i, line in enumerate(jp_lines):
             m = re.search(r"\bnative\b.*\b(native[A-Za-z0-9_]+)\(", line)
             if m and i + 1 < len(jp_lines):
@@ -281,12 +282,16 @@ def build_variant(
                 found_present_dialog = True
             if "onNativeExitRequested(" in line and i + 1 < len(jp_lines) and "()V" in jp_lines[i + 1]:
                 found_native_exit = True
+            if "routeDirectNativeSericaPath(" in line and i + 1 < len(jp_lines) and "([B)I" in jp_lines[i + 1]:
+                found_route_serica = True
         if found_jni != expected_jni_descriptors:
             raise RuntimeError(f"Activity JNI descriptor mismatch: {found_jni} != {expected_jni_descriptors}")
         if not found_present_dialog:
             raise RuntimeError("Missing JNI callback presentDialog(J[B[BZZI)V")
         if not found_native_exit:
             raise RuntimeError("Missing JNI callback onNativeExitRequested()V")
+        if not found_route_serica:
+            raise RuntimeError("Missing JNI callback routeDirectNativeSericaPath([B)I")
 
         movie_out = run(
             [JDK / "bin/javap", "-p", "-s", "-cp", classes_dir, "com.tyranor.runtime.selenis.FullscreenMovie"],
@@ -451,16 +456,17 @@ def main():
     out_dir = args.out_dir if args.out_dir.is_absolute() else (Path.cwd() / args.out_dir)
     companion_dir = resolve_companion_lib_dir(args.companion_lib_dir)
 
+    manifest_meta = json.loads(MANIFEST_PATH.read_text("utf-8"))
     receipt = {
         "schema_version": 1,
         "manifest": MANIFEST_PATH.name,
         "manifest_sha256": sha256_file(MANIFEST_PATH),
         "notice_inventory_sha256": sha256_file(NOTICE_INVENTORY),
-        "so_path": str(args.so_path.resolve()),
+        "so_name": args.so_path.name,
         "so_sha256": sha256_file(args.so_path),
-        "serica_path": str(args.serica_path.resolve()),
+        "serica_name": args.serica_path.name,
         "serica_sha256": sha256_file(args.serica_path),
-        "companion_lib_dir": str(companion_dir.resolve()),
+        "companion_lib_count": len(manifest_meta["companion_libraries"]),
         "packages": {},
     }
     prod = build_variant(

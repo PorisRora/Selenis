@@ -79,7 +79,7 @@ final class NoticesDialog {
         LinearLayout.LayoutParams boxLp = new LinearLayout.LayoutParams(-1, -2);
         boxLp.topMargin = SelenisTheme.dp(activity, 14);
 
-        addMetaRow(activity, theme, infoBox, "播放器版本", "0.1.0 · ARM64-v8a");
+        addMetaRow(activity, theme, infoBox, "播放器版本", "0.1.1 · ARM64-v8a");
         addSericaBrandRow(activity, theme, infoBox, sericaBundled);
         addMetaRow(activity, theme, infoBox, "宿主架构", "隔离 / 官核双存档模式 · 校验与渲染全在内核");
         root.addView(infoBox, boxLp);

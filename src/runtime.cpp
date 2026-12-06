@@ -1539,7 +1539,11 @@ struct Runtime::Impl {
           reference_commands{options.reference_command_profile, 0},
           script(asb_identifier_policy), macros(asb_identifier_policy),
           read_tracking({}, asb_identifier_policy) {
-        serica_present = options.allow_serica_provider && serica_available();
+        if (options.defer_serica_provider && !options.enable_psb_emote) {
+            serica_present = serica_compiled && options.allow_serica_provider;
+        } else {
+            serica_present = options.allow_serica_provider && serica_available();
+        }
         if (!serica_present) {
             rebuild_options.enable_psb_emote = false;
             rebuild_options.psb_frame_renderer.reset();
