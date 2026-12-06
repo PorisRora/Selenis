@@ -5,6 +5,13 @@
   </picture>
 </p>
 
+<p>
+  <a href="https://github.com/PorisRora/Selenis/actions/workflows/ci.yml"><img src="https://github.com/PorisRora/Selenis/actions/workflows/ci.yml/badge.svg" alt="Selenis Linux CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL-3.0-or-later"></a>
+  <img src="https://img.shields.io/badge/C%2B%2B-17-00599C.svg" alt="C++17">
+  <img src="https://img.shields.io/badge/Android-ARM64%20API%2028%2B-3DDC84.svg" alt="Android ARM64 API 28+">
+</p>
+
 # Selenis（素月）
 
 Selenis 是 Artemis 引擎的独立 C++17 / Lua 兼容运行时，附带完整的 Android ARM64 宿主与独立启动台。项目仅依据可观察的脚本、资源、渲染与存档合同自行实现，**不包含也不分发任何商业游戏脚本、图像、音频或存档数据**。
@@ -12,6 +19,40 @@ Selenis 是 Artemis 引擎的独立 C++17 / Lua 兼容运行时，附带完整�
 - **协议**：GNU General Public License v3.0 or later（`GPL-3.0-or-later`，详见 [LICENSE](LICENSE)）
 - **配套 E-mote 动态立绘库**：**[Serica（轻绡）](https://github.com/PorisRora/Serica)**（独立仓库，同样采用 `GPL-3.0-or-later`，Android 运行时按需 `dlopen("libserica.so")` 加载）
 - **主要参考目标**：Android ARM64（API 28+，16 KiB ELF 对齐）与桌面端（Linux / Windows）
+
+---
+
+## Android 启动台预览
+
+> 以下截图均展示空库或纯合成占位目录（`Selenis-QA-1201`），不含任何商业游戏资产。
+
+| 松夜深色横屏（空库） | 素白浅色横屏 |
+| :---: | :---: |
+| ![松夜深色横屏](docs/screenshots/launcher-dark.png) | ![素白浅色横屏](docs/screenshots/launcher-light.png) |
+| **双存档模式设置弹窗** | **竖屏适配** |
+| ![双存档模式设置弹窗](docs/screenshots/settings.png) | <img src="docs/screenshots/launcher-portrait.png" alt="竖屏适配" width="240"> |
+
+---
+
+## 架构与性能说明
+
+### 核心管线设计
+- **渲染与着色器**：支持 OpenGL ES（GLES2 / GLES3）硬件渲染与 CPU 参考渲染，集成 HLSL → SPIR-V → GLSL 着色器编译链（glslang / SPIRV-Tools / SPIRV-Cross）。
+- **图像与媒体解码**：静态集成 `libdeflate 1.27` 加速 PNG 像素解压、`libjpeg-turbo 2.1.5`（Arm NEON）加速 JPEG 解码、FreeType 2.13.2 字体排版以及 FFmpeg 6.1.1 视频/音频解码。
+- **按需加载 Serica**：Android 宿主仅在编译期依赖 `Serica::Headers`，运行时检测到 E-mote 演出时才 `dlopen("libserica.so")`；不含 E-mote 的作品零常驻加载开销。
+- **静态等待按需提交**：处于静态对话或菜单等待时自动降低冗余 Surface 重复提交频率；遇到输入事件、过渡动画或动态立绘时即时恢复满帧提交。
+- **内置实时性能调试 HUD**：可在 Android 启动台「设置 → 游戏内调试信息」一键开启，悬浮实时显示提交帧率（FPS）、P95 帧耗时、最长单帧、原生堆占用及 GLES 状态。
+
+### 模拟环境基准摘要（Android 15 · 60 Hz · arm64-v8a）
+
+| 观测维度 | 优化前 / 基线 | 当前表现 | 说明 |
+| :--- | :--- | :--- | :--- |
+| 静态等待期 Surface 提交率 | ~`59.1–59.4 Hz` | ~`7.8–8.0 Hz` | 冗余提交降低约 **86.5%–86.8%**，动态演出自动恢复满帧 |
+| 存档缩略图转换缩放耗时 | ~`60.2–61.7 ms` | ~`13.9–16.6 ms` | 同机无修改样本对照，约 **3.7×–4.3×** 加速 |
+| 存档槽位压缩耗时 | ~`16.2–17.8 ms` | ~`1.2–1.4 ms` | 同机无修改样本对照，约 **12×–13×** 加速 |
+| 稳态连续演出 P95 帧耗时 | — | `16.67 ms` | 60 Hz 模拟器稳态处于单帧预算内（超大资源首次解码峰值视分辨率而定） |
+
+> **测量边界声明**：以上数据全部采自同主机 Android 15 60 Hz 模拟环境（单因子重复采样中位数），**不包含实体手机功耗与温控仪测**。不同实体 Android 设备的 SoC、驱动与高刷屏表现请以目标机型实测为准。
 
 ---
 
