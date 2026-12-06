@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "selenis/runtime.hpp"
+#include "selenis/cpu_renderer.hpp"
 #include <iostream>
 #include <stdexcept>
 using namespace selenis;
@@ -96,11 +97,79 @@ void utf8_labels_reach_lua_debug_target_and_recover() {
           "UTF-8 debug target error leaked guards or changed subsequent execution");
 }
 
+void buffered_debug_skip_keeps_current_until_on_debug_skip_out_trans() {
+    auto host = std::make_shared<HeadlessHost>();
+    RuntimeOptions options;
+    options.screen_dimensions = ScreenDimensions{64, 32};
+    options.reference_command_profile = ReferenceCommandProfile::android_arm64_rev3294;
+    options.story_save = [](const SaveIntent&) {};
+    Runtime runtime(host, nullptr, std::move(options));
+    runtime.register_program("quickjump", {
+        {"calllua", {{"function", "place_fg"}}, "quickjump.iet", 1},
+        {"wait", {{"time", "10"}}, "quickjump.iet", 2},
+        {"wait", {{"input", "1"}}, "quickjump.iet", 3},
+    });
+    runtime.start_script("quickjump");
+    runtime.run(R"lua(
+        placed_width = -1
+        rebuilt_width = -1
+        engine:tag{"lyc", id="zzx", width="64", height="32", color="FF000000"}
+        engine:tag{"flip"}
+        engine:tag{"lydel", id="zzx"}
+        function place_fg(e)
+            e:tag{"lyc", id="1.1.0.10.1", width="32", height="16", color="FFFF0000"}
+            e:tag{"var", name="t.li", system="get_layer_info", style="map", id="1.1.0.10.1"}
+            placed_width = tonumber(e:var("t.li.width"))
+            e:tag{"lyprop", id="1.1.0.10.1", left=tostring(32 - placed_width / 2), top="8"}
+        end
+        function on_skip_out(e)
+            e:tag{"var", name="t.li", system="get_layer_info", style="map", id="1.1.0.10.1"}
+            rebuilt_width = tonumber(e:var("t.li.width"))
+            e:tag{"lyprop", id="1.1.0.10.1", left=tostring(32 - rebuilt_width / 2), top="8"}
+        end
+        engine:setEventHandler{onDebugSkipOut="on_skip_out"}
+        engine:debugSkip{index=2}
+    )lua", "@quickjump.lua");
+
+    host->set_milliseconds(0);
+    runtime.step_script(0);
+    runtime.run("assert(placed_width == 0 and rebuilt_width == 32 and selenis.info().debug_skip_target == 0)");
+    check(runtime.layer_publication_status().pending,
+          "debugSkip reconstruction prematurely published NEXT to CURRENT before onDebugSkipOut");
+
+    const auto px_at = [](const std::vector<unsigned char>& pixels, unsigned x, unsigned y) -> unsigned {
+        return pixels[4 * (y * 64 + x)];
+    };
+    const auto before_trans = render_cpu(runtime.draw_list(64, 32)).pixels;
+    check(px_at(before_trans, 32, 16) == 0 && px_at(before_trans, 56, 16) == 0,
+          "CURRENT leaked un-centered right-edge layer before onDebugSkipOut trans");
+
+    runtime.dispatch_tag({"trans", {{"type", "1"}, {"time", "200"}}, "quickjump.iet", 4});
+    host->set_milliseconds(10);
+    runtime.step_script_frame(10);
+    host->set_milliseconds(110);
+    runtime.step_script_frame(110);
+    const auto mid_trans = render_cpu(runtime.draw_list(64, 32)).pixels;
+    check(px_at(mid_trans, 32, 16) >= 80 && px_at(mid_trans, 32, 16) <= 180,
+          "mid-transition centered sprite did not crossfade in from black");
+    check(px_at(mid_trans, 56, 16) == 0,
+          "mid-transition leaked right-edge ghost from pre-fixup debugSkip layer");
+
+    host->set_milliseconds(250);
+    runtime.step_script_frame(250);
+    const auto after_trans = render_cpu(runtime.draw_list(64, 32)).pixels;
+    check(!runtime.layer_publication_status().transition_active,
+          "transition did not finish after duration elapsed");
+    check(px_at(after_trans, 32, 16) == 255 && px_at(after_trans, 56, 16) == 0,
+          "post-transition frame did not settle on centered sprite");
+}
+
 int main() {
     try {
         ordinary_argument_and_missing_target_logs();
         real_target_and_wait_consumer(); click_wait_and_invalid_clock_are_preserved();
         utf8_labels_reach_lua_debug_target_and_recover();
+        buffered_debug_skip_keeps_current_until_on_debug_skip_out_trans();
         std::cout << "{\"scope\":\"synthetic_debug_skip_runtime_cpp\",\"native_checks\":" << checks
                   << ",\"embedded_lua_assertions\":\"passed\",\"native_engine_executed\":false,\"game_executed\":false,\"completion_reconstruction\":true}\n";
         return 0;

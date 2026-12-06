@@ -1940,7 +1940,8 @@
         }
         return nullptr;
     }
-    void load_native_bows_slot(std::string_view bytes, std::string_view file, const ScriptTag* command) {
+    void load_native_bows_slot(std::string_view bytes, std::string_view file, const ScriptTag* command,
+                               bool publish_immediately = true) {
         const RuntimeSlotOptions defaults;
         const auto& options = slot_options ? *slot_options : defaults;
         const auto* transition = command && command->parameters.count("type") ? command : nullptr;
@@ -2743,9 +2744,10 @@
         text_layers.finish_tweens();
         if (transition) {
             if (!consume_scene_transition(*transition)) throw std::runtime_error("BOWS load transition rule is unavailable");
-        } else if (!command && buffered_layers()) {
-            // Direct host loads publish immediately. A script load leaves NEXT
-            // for onLoad or the next explicit flip/trans (Rev3294 CommandLoad).
+        } else if (!command && publish_immediately && buffered_layers()) {
+            // Direct host loads publish immediately. Script loads (Rev3294 CommandLoad)
+            // and debugSkip completion (Rev3294 Execute -> CSaveData::Deserialize ->
+            // onDebugSkipOut) leave NEXT unpublished for Lua fixups and flip/trans.
             publish_ordinary_layers();
         }
         if (transition) {
@@ -2777,7 +2779,7 @@
         const auto bytes = encode_native_bows_slot(options);
         if (bytes.size() > options.limits.slot.container_bytes || bytes.size() > options.preparation_bytes / 4)
             throw std::length_error("debug skip BOWS reconstruction exceeds slot budget");
-        load_native_bows_slot(bytes, {}, nullptr);
+        load_native_bows_slot(bytes, {}, nullptr, false);
     }
     std::string save_slot_memory() {
         // A script-issued save can follow same-call deletions; apply the
