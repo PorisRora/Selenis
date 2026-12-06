@@ -1,30 +1,62 @@
-<p>
+<div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./docs/brand/logo-dark.svg">
-    <img src="./docs/brand/logo-light.svg" alt="Selenis" width="320">
+    <img src="./docs/brand/logo-light.svg" alt="Selenis" width="340">
   </picture>
-</p>
+  <p><strong>独立 C++17 / Lua 视觉小说运行时与 Android ARM64 原生播放器</strong></p>
+  <p>
+    <a href="https://github.com/PorisRora/Selenis/actions/workflows/ci.yml"><img src="https://github.com/PorisRora/Selenis/actions/workflows/ci.yml/badge.svg" alt="Selenis Linux CI"></a>
+    <a href="https://github.com/PorisRora/Selenis/releases/latest"><img src="https://img.shields.io/github/v/release/PorisRora/Selenis?color=557D85" alt="Latest Release"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL-3.0-or-later"></a>
+    <img src="https://img.shields.io/badge/C%2B%2B-17-00599C.svg" alt="C++17">
+    <img src="https://img.shields.io/badge/Android-ARM64%20API%2028%2B-3DDC84.svg" alt="Android ARM64 API 28+">
+  </p>
+</div>
 
-<p>
-  <a href="https://github.com/PorisRora/Selenis/actions/workflows/ci.yml"><img src="https://github.com/PorisRora/Selenis/actions/workflows/ci.yml/badge.svg" alt="Selenis Linux CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL-3.0-or-later"></a>
-  <img src="https://img.shields.io/badge/C%2B%2B-17-00599C.svg" alt="C++17">
-  <img src="https://img.shields.io/badge/Android-ARM64%20API%2028%2B-3DDC84.svg" alt="Android ARM64 API 28+">
-</p>
+---
 
-# Selenis（素月）
+**Selenis（素月）** 是面向 Artemis 引擎生态的独立 C++17 / Lua 兼容运行时，自带完整的 Android ARM64 原生宿主与独立启动台。全栈基于可观察的脚本、资源、渲染与存档契约从零实现，**不包含也不分发任何商业游戏脚本、图像、音频或存档数据**。
 
-Selenis 是 Artemis 引擎的独立 C++17 / Lua 兼容运行时，附带完整的 Android ARM64 宿主与独立启动台。项目仅依据可观察的脚本、资源、渲染与存档合同自行实现，**不包含也不分发任何商业游戏脚本、图像、音频或存档数据**。
+与配套的 E-mote 动态立绘引擎 **[Serica（轻绡）](https://github.com/PorisRora/Serica)** 协同工作：两者均采用 `GPL-3.0-or-later`，并在 Android 端通过稳定 ABI 实现**运行时按需 `dlopen` 解耦**。
 
-- **协议**：GNU General Public License v3.0 or later（`GPL-3.0-or-later`，详见 [LICENSE](LICENSE)）
-- **配套 E-mote 动态立绘库**：**[Serica（轻绡）](https://github.com/PorisRora/Serica)**（独立仓库，同样采用 `GPL-3.0-or-later`，Android 运行时按需 `dlopen("libserica.so")` 加载）
-- **主要参考目标**：Android ARM64（API 28+，16 KiB ELF 对齐）与桌面端（Linux / Windows）
+## 技术架构与亮点
+
+```mermaid
+flowchart LR
+    subgraph Host["宿主层（Android ARM64 / Linux / Windows）"]
+        UI["独立启动台 · 双存档模式 · 实时性能 HUD"]
+        IO["PFS 分卷读取 · SAF / 原生 POSIX IO"]
+    end
+
+    subgraph Core["Selenis 核心运行时（C++17）"]
+        VM["ASB / IET 解析器（PEGTL）+ Lua 5.1.5 虚拟机"]
+        SG["双 Bank 保留式场景图（CURRENT / NEXT 原子翻转）"]
+        SH["着色器管线（HLSL -> SPIR-V -> GLES2/GLES3）"]
+        MD["解码管线（libdeflate · libjpeg-turbo NEON · FreeType · FFmpeg）"]
+    end
+
+    subgraph Motion["可选动态立绘扩展（按需 dlopen）"]
+        SR["Serica（libserica.so · runtime_abi_v1）"]
+    end
+
+    Host --> Core
+    VM --> SG
+    SG --> SH
+    MD --> SG
+    SG -. "检测到 E-mote 时按需加载" .-> SR
+```
+
+- **双 Bank 保留式场景图与精确状态提交**：图层树维护独立的 `CURRENT` / `NEXT` 状态槽与确定性翻转语义，完整支持图层合成编辑（`lyedit`）、属性缓动（`lytween`）、规则图遮罩过渡、紧急回避遮罩（`avoid`）及 `debugSkip` 状态重建。
+- **跨平台 HLSL → SPIR-V → GLSL 着色器管线**：内置 `glslang`、`SPIRV-Tools` 与 `SPIRV-Cross`，将原生 HLSL 特效着色器在运行时转译为兼容 OpenGL ES 2.0 / 3.0 的 GLSL 程序，同时保留软件 CPU 参考渲染器用于像素级回归验证。
+- **高吞吐解码与轻量化媒体栈**：静态链接 `libdeflate 1.27` 加速 PNG 像素解压、`libjpeg-turbo 2.1.5`（Arm NEON SIMD）加速大图解码、`FreeType 2.13.2` 排版注音与描边文本，并动态链接 `FFmpeg 6.1.1` 承载全屏与图层内嵌视频。
+- **零常驻开销的 E-mote 扩展**：Android 端 `libselenis_android.so` 编译期仅依赖 `Serica::Headers`，运行到实际包含 PSB/E-mote 的场景时才 `dlopen("libserica.so")` 并校验 ABI 版本与结构体尺寸；纯 2D 作品零加载开销。
+- **现代 Android 宿主工程**：全面满足 Android API 28+ 与 **16 KiB ELF 页对齐**规范；提供「隔离模式 / 官核共享模式」双存档体系（含官核格式导入导出）、多主题启动台以及可一键开关的游戏内实时性能 HUD（FPS / P95 / 最长单帧 / 原生堆）。
 
 ---
 
 ## Android 启动台预览
 
-> 以下截图均展示空库或纯合成占位目录（`Selenis-QA-1201`），不含任何商业游戏资产。
+> 以下截图均采自空库或纯合成占位目录（`Selenis-QA-1201`），不含任何商业游戏资产。
 
 | 松夜深色横屏（空库） | 素白浅色横屏 |
 | :---: | :---: |
@@ -34,25 +66,28 @@ Selenis 是 Artemis 引擎的独立 C++17 / Lua 兼容运行时，附带完整�
 
 ---
 
-## 架构与性能说明
+## 性能实测：Selenis vs 官方 Android ARM64 核心
 
-### 核心管线设计
-- **渲染与着色器**：支持 OpenGL ES（GLES2 / GLES3）硬件渲染与 CPU 参考渲染，集成 HLSL → SPIR-V → GLSL 着色器编译链（glslang / SPIRV-Tools / SPIRV-Cross）。
-- **图像与媒体解码**：静态集成 `libdeflate 1.27` 加速 PNG 像素解压、`libjpeg-turbo 2.1.5`（Arm NEON）加速 JPEG 解码、FreeType 2.13.2 字体排版以及 FFmpeg 6.1.1 视频/音频解码。
-- **按需加载 Serica**：Android 宿主仅在编译期依赖 `Serica::Headers`，运行时检测到 E-mote 演出时才 `dlopen("libserica.so")`；不含 E-mote 的作品零常驻加载开销。
-- **静态等待按需提交**：处于静态对话或菜单等待时自动降低冗余 Surface 重复提交频率；遇到输入事件、过渡动画或动态立绘时即时恢复满帧提交。
-- **内置实时性能调试 HUD**：可在 Android 启动台「设置 → 游戏内调试信息」一键开启，悬浮实时显示提交帧率（FPS）、P95 帧耗时、最长单帧、原生堆占用及 GLES 状态。
+以下对比均采自**同主机 Android 15（60 Hz，arm64-v8a 模拟环境）**上的无修改样本对照测试（按实际数据如实呈现优势项与仍待优化项，隐去具体商业作品名）：
 
-### 模拟环境基准摘要（Android 15 · 60 Hz · arm64-v8a）
+| 对比场景（60 Hz Android 15 同机对照） | Selenis | 官方核心 | 实测结论 |
+| :--- | :---: | :---: | :--- |
+| **4K 过场切换 / 返回标题**（最长呈现间隔） | **`141.7 ms`** | `366.7 ms` | 峰值卡顿缩短约 **61%**（`libdeflate` + `libjpeg-turbo NEON`） |
+| **高分辨率滚动演职员表**（最长呈现间隔） | **`241.7 ms`** | `583.3 ms` | 峰值卡顿缩短约 **59%** |
+| **长演出结局序列**（同存档 900 ms 节拍最长间隔） | **`225.0 ms`** | `316.7 ms` | 峰值卡顿缩短约 **29%** |
+| **复杂设置页首开 / 二次重开**（样本 A 中位数） | **`133.3` / `50.0 ms`** | `150.0` / `116.7 ms` | 首开略快，**二次重开峰值缩短 57%** |
+| **复杂设置页首开 / 二次重开**（样本 B 中位数） | **`108.3` / `58.3 ms`** | `116.7` / `83.3 ms` | 首开略快，**二次重开峰值缩短 30%** |
+| **复杂存读档界面打开**（匹配路线中位数） | `100.0 ms` | `100.0 ms` | 与官核持平 |
+| **连续 45 步对白交互**（900 ms 节拍稳态帧率） | `59.30 FPS` | `59.55 FPS` | 稳态流畅度同处 60 Hz 满帧区间 |
+| **图层内嵌 Theora 视频**（稳态 FPS / 冷启首秒峰值） | `60.0 FPS` / `108.3 ms` | `60.0 FPS` / **`33.3 ms`** | 稳态同为满帧 `60.0 FPS`；冷启动峰值官核更低（热启 `50.0 vs 33.3 ms`） |
+| **静态对话长时等待**（单核进程 CPU / 提交率） | `14.4%–17.4%`（`~7.9 Hz`） | **`4.9%–13.8%`** | Selenis 较早期版本已减少 ~86.5% 冗余提交，但静帧 CPU 仍高于官核（持续优化中） |
+| **重度场景首次读档就绪**（端到端区间） | `1.50–3.57 s` | **`1.40–3.19 s`** | 重度脚本冷读档尾部延迟官核目前更稳 |
 
-| 观测维度 | 优化前 / 基线 | 当前表现 | 说明 |
-| :--- | :--- | :--- | :--- |
-| 静态等待期 Surface 提交率 | ~`59.1–59.4 Hz` | ~`7.8–8.0 Hz` | 冗余提交降低约 **86.5%–86.8%**，动态演出自动恢复满帧 |
-| 存档缩略图转换缩放耗时 | ~`60.2–61.7 ms` | ~`13.9–16.6 ms` | 同机无修改样本对照，约 **3.7×–4.3×** 加速 |
-| 存档槽位压缩耗时 | ~`16.2–17.8 ms` | ~`1.2–1.4 ms` | 同机无修改样本对照，约 **12×–13×** 加速 |
-| 稳态连续演出 P95 帧耗时 | — | `16.67 ms` | 60 Hz 模拟器稳态处于单帧预算内（超大资源首次解码峰值视分辨率而定） |
+**补充：Selenis 自身关键路径优化**
+- 存档缩略图缩放：`~60.2–61.7 ms → 13.9–16.6 ms`（约 **3.7×–4.3×** 加速）；存档槽位压缩：`~16.2–17.8 ms → 1.2–1.4 ms`（约 **12×–13×** 加速）。
+- 静态对话按需提交：Surface 提交率从早期 `~59.1–59.4 Hz` 降至 `~7.8–8.0 Hz`（降低约 **86.5%–86.8%**），输入与动态演出即时恢复满帧。
 
-> **测量边界声明**：以上数据全部采自同主机 Android 15 60 Hz 模拟环境（单因子重复采样中位数），**不包含实体手机功耗与温控仪测**。不同实体 Android 设备的 SoC、驱动与高刷屏表现请以目标机型实测为准。
+> **测量边界声明**：上表数据全部来自 Android 15 60 Hz 模拟环境多轮独立采样的中位数对照，**不含实体手机功耗、发热与高刷屏仪测**；不同 SoC 与驱动的真实表现请以实体设备开启内置性能 HUD 实测为准。
 
 ---
 
