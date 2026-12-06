@@ -12,6 +12,7 @@ __pycache__/
 *.apk
 *.keystore
 *.jks
+*.p12
 *.dat
 *.pfs
 *.pfs.*

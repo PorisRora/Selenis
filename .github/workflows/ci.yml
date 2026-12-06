@@ -43,7 +43,7 @@ jobs:
             -DSELENIS_FREETYPE=ON
           cmake --build "${{ runner.temp }}/build" --parallel
 
-      - name: Run contract tests (8/8)
+      - name: Run contract tests (9/9)
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1

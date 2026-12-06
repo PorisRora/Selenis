@@ -1874,7 +1874,13 @@ def resolve_locked_native_digests(lock_manifest: Path | None, lock_profile: str,
     return so_sha, serica_sha
 
 
-def verify_apks(tools: Path, out_dir: Path, locked_so_sha: str | None = None, locked_serica_sha: str | None = None):
+def verify_apks(
+    tools: Path,
+    out_dir: Path,
+    locked_so_sha: str | None = None,
+    locked_serica_sha: str | None = None,
+    allow_custom_signer: bool = False,
+):
     manifest_doc = json.loads(MANIFEST_PATH.read_text("utf-8"))
     notice_inv = json.loads(NOTICE_INVENTORY.read_text("utf-8"))
     identity = json.loads((out_dir / "identity.json").read_text("utf-8"))
@@ -1929,7 +1935,11 @@ def verify_apks(tools: Path, out_dir: Path, locked_so_sha: str | None = None, lo
             stderr=subprocess.STDOUT,
         )
         m = re.search(r"certificate SHA-256 digest:\s*([0-9a-fA-F]+)", vout)
-        assert m and m.group(1).lower() == expected_signer_sha, f"Signer mismatch in {apk_name}"
+        assert m, f"Missing signer certificate SHA-256 in {apk_name}"
+        if allow_custom_signer:
+            assert m.group(1).lower() == rec["signer_sha256"].lower(), f"Signer mismatch vs identity.json in {apk_name}"
+        else:
+            assert m.group(1).lower() == expected_signer_sha, f"Signer mismatch in {apk_name}"
         with ZipFile(apk_path) as z:
             members = {
                 info.filename: sha256_bytes(z.read(info))
@@ -1999,6 +2009,7 @@ def main():
     parser.add_argument("--lock-profile", choices=("baseline", "sealed"), default="baseline", help="Which section to read from --lock-manifest (default: sealed)")
     parser.add_argument("--expected-so-sha256", type=str, default=None, help="Independent expected SHA-256 for libselenis_android.so")
     parser.add_argument("--expected-serica-sha256", type=str, default=None, help="Independent expected SHA-256 for libserica.so")
+    parser.add_argument("--allow-custom-signer", action="store_true", help="Accept a custom signing certificate matching identity.json instead of the pinned release signer_sha256")
     args = parser.parse_args()
     out_dir = args.out_dir if args.out_dir.is_absolute() else (Path.cwd() / args.out_dir)
     locked_so, locked_serica = resolve_locked_native_digests(
@@ -2013,7 +2024,13 @@ def main():
         key=lambda p: tuple(map(int, p.name.split("."))),
     )[-1]
 
-    verify_apks(tools, out_dir, locked_so_sha=locked_so, locked_serica_sha=locked_serica)
+    verify_apks(
+        tools,
+        out_dir,
+        locked_so_sha=locked_so,
+        locked_serica_sha=locked_serica,
+        allow_custom_signer=args.allow_custom_signer,
+    )
     if locked_so or locked_serica:
         print(f"INDEPENDENT_NATIVE_LOCK_PASS so={(locked_so or '-')[:12]} serica={(locked_serica or '-')[:12]}")
 

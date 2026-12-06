@@ -110,6 +110,7 @@ def build_variant(
     serica_path: Path,
     companion_lib_dir: Path,
     allow_exported_player: bool = False,
+    allow_custom_signer: bool = False,
 ):
     manifest_doc = json.loads(MANIFEST_PATH.read_text("utf-8"))
     expected_signer_sha = manifest_doc["signer_sha256"].lower()
@@ -364,7 +365,7 @@ def build_variant(
         if not cert_match:
             raise RuntimeError(f"Missing signer SHA-256 in apksigner verify output:\n{verify_out}")
         signer_sha = cert_match.group(1).lower()
-        if signer_sha != expected_signer_sha:
+        if not allow_custom_signer and signer_sha != expected_signer_sha:
             raise RuntimeError(f"Signer SHA-256 mismatch: {signer_sha} != {expected_signer_sha}")
 
         members = apk_members(signed_apk)
@@ -444,6 +445,7 @@ def main():
     parser.add_argument("--so-path", type=Path, required=True, help="Path to built or pinned libselenis_android.so")
     parser.add_argument("--serica-path", type=Path, required=True, help="Path to built or pinned libserica.so")
     parser.add_argument("--companion-lib-dir", type=Path, default=None, help="Directory holding the 7 companion arm64-v8a runtime libs")
+    parser.add_argument("--allow-custom-signer", action="store_true", help="Allow signing with a custom keystore certificate different from apk-manifest.json")
     args = parser.parse_args()
 
     out_dir = args.out_dir if args.out_dir.is_absolute() else (Path.cwd() / args.out_dir)
@@ -469,6 +471,7 @@ def main():
         serica_path=args.serica_path,
         companion_lib_dir=companion_dir,
         allow_exported_player=False,
+        allow_custom_signer=args.allow_custom_signer,
     )
     receipt["packages"]["Selenis-player-arm64.apk"] = prod
     print("Built production APK:", prod["apk"], prod["sha256"], flush=True)
@@ -482,6 +485,7 @@ def main():
             serica_path=args.serica_path,
             companion_lib_dir=companion_dir,
             allow_exported_player=True,
+            allow_custom_signer=args.allow_custom_signer,
         )
         receipt["packages"]["Selenis-uipreview-arm64.apk"] = prev
         print("Built preview APK:", prev["apk"], prev["sha256"], flush=True)

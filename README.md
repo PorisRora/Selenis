@@ -3,7 +3,7 @@
 Selenis 是 Artemis 引擎的独立 C++17 / Lua 兼容运行时，附带完整的 Android ARM64 宿主与独立启动台。项目仅依据可观察的脚本、资源、渲染与存档合同自行实现，**不包含也不分发任何商业游戏脚本、图像、音频或存档数据**。
 
 - **协议**：GNU General Public License v3.0 or later（`GPL-3.0-or-later`，详见 [LICENSE](LICENSE)）
-- **配套 E-mote 动态立绘库**：**Serica（轻绡）**（独立仓库，同样采用 `GPL-3.0-or-later`，Android 运行时按需 `dlopen("libserica.so")` 加载）
+- **配套 E-mote 动态立绘库**：**[Serica（轻绡）](https://github.com/PorisRora/Serica)**（独立仓库，同样采用 `GPL-3.0-or-later`，Android 运行时按需 `dlopen("libserica.so")` 加载）
 - **主要参考目标**：Android ARM64（API 28+，16 KiB ELF 对齐）与桌面端（Linux / Windows）
 
 ---
@@ -54,7 +54,7 @@ cmake -S android/host/android/native -B build-android-player -G Ninja \
   -DSELENIS_FREETYPE=ON -DSELENIS_JPEG=ON -DSELENIS_VIDEO_FFMPEG=ON -DSELENIS_PNG_LIBDEFLATE=ON
 cmake --build build-android-player --target selenis_android --parallel
 
-# 3. 剥离符号后打包并校验 APK（需通过环境变量提供签名密钥库，仓库不包含私钥）
+# 3. 剥离符号后打包并校验 APK（需通过环境变量提供签名密钥库，仓库不包含私钥；自签时加 --allow-custom-signer）
 export APK_KEYSTORE=/path/to/your.keystore
 export APK_KEY_ALIAS=your_alias
 export APK_KEYSTORE_PASSWORD=your_password
@@ -63,8 +63,9 @@ python3 -B android/build_ui_apk.py \
   --so-path stripped/libselenis_android.so \
   --serica-path stripped/libserica.so \
   --companion-lib-dir "$SELENIS_ANDROID_COMPANION_LIBS" \
-  --out-dir out-apk
-python3 -B android/verify_host_and_ui.py --out-dir out-apk
+  --out-dir out-apk \
+  --allow-custom-signer
+python3 -B android/verify_host_and_ui.py --out-dir out-apk --allow-custom-signer
 ```
 
 强制 GLES2 对照目标仅在显式设置 `-DSELENIS_BUILD_GLES2_CONTROL=ON` 时编译，不属于正式发布配置。
@@ -73,7 +74,7 @@ python3 -B android/verify_host_and_ui.py --out-dir out-apk
 
 ## 合同测试（Linux ASan + UBSan）
 
-`tests/android_host_contracts` 与 `tests/debug_skip` 支持独立或联合挂载至 CMake 工程，配合 `-DSELENIS_SANITIZERS=ON` 通过 `ctest --output-on-failure` 运行 8 组内存与契约回归测试。Android 宿主与启动台另含 `android/verify_host_and_ui.py`（475 项 JVM 断言与 10+3 JNI 签名核验）。
+`tests/android_host_contracts` 与 `tests/debug_skip` 支持独立或联合挂载至 CMake 工程，配合 `-DSELENIS_SANITIZERS=ON` 通过 `ctest --output-on-failure` 运行 9 组内存与契约回归测试。Android 宿主与启动台另含 `android/verify_host_and_ui.py`（475 项 JVM 断言与 10+3 JNI 签名核验）。
 
 ---
 

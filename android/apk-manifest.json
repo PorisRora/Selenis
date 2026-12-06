@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "release": "1.0.0",
+  "release": "0.1.0",
   "project_license": "GPL-3.0-or-later",
   "package_id": "org.selenis.player",
   "preview_package_id": "org.selenis.uipreview",
@@ -8,9 +8,9 @@
   "target_platform": "android-36",
   "abi": "arm64-v8a",
   "page_alignment_kib": 16,
-  "signer_sha256": "cead5143e5e6253082db84879c01bc796fd1ed06efa3ef75974cd584f4557c5b",
+  "signer_sha256": "9de19a4356f8c9d7526f9c6200883ef851dedfb28d602454fadf4ed9e0f89cef",
   "notice_inventory": "notice-inventory.json",
-  "notice_inventory_sha256": "dd51e350331c82d047dd864141d2770eba3f59ab39ce100505c04ba17874a4b4",
+  "notice_inventory_sha256": "3ac1cebc8866bafebf2bd9c5fca460157df4bc0343ca966a0bf16df58e15b415",
   "notice_file_count": 38,
   "native_api": {
     "activity_descriptors": {

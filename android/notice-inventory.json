@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "release": "1.0.0",
+  "release": "0.1.0",
   "project_license": "GPL-3.0-or-later",
   "notice_file_count": 38,
   "assets": {
@@ -149,8 +149,8 @@
       "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
     },
     "sources.json": {
-      "bytes": 8922,
-      "sha256": "5cdd25caf8fefe5aedac91905df10b9624231a795fe0d82cbb7fea44c943cad1"
+      "bytes": 8967,
+      "sha256": "a6caa0041c11594577c9a48476d620c97062c26288904971fb6322de77ea1236"
     },
     "THIRD-PARTY.txt": {
       "bytes": 1581,

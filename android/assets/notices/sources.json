@@ -1,18 +1,18 @@
 {
   "Selenis": {
-    "version": "1.0.0",
+    "version": "0.1.0",
     "license": "GPL-3.0-or-later",
     "linkage": "project library",
-    "upstream": "local project",
+    "upstream": "https://github.com/PorisRora/Selenis",
     "notices": [
       "project/Selenis-GPL-3.0.txt"
     ]
   },
   "Serica": {
-    "version": "1.0.0",
+    "version": "0.1.0",
     "license": "GPL-3.0-or-later",
     "linkage": "project library",
-    "upstream": "local project",
+    "upstream": "https://github.com/PorisRora/Serica",
     "notices": [
       "project/Serica-GPL-3.0.txt"
     ]
