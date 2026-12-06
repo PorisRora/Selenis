@@ -73,6 +73,16 @@
 
 ---
 
+## 获取与第三方宿主集成
+
+从 [GitHub Releases](https://github.com/PorisRora/Selenis/releases/latest) 下载对应发布产物（与 `SHA256SUMS.txt` 校验）：
+
+- **独立 Android 播放器**：下载 `Selenis-player-arm64.apk` 直接安装（Android 9+ / `arm64-v8a` / 16 KiB 页对齐；同正式签名证书可直接覆盖升级）。
+- **第三方 Android 启动器 / 插件宿主**：下载 `selenis-v*-android-arm64-jniLibs.zip`（含 9 个 16 KiB 页对齐 `arm64-v8a` `.so`、6 个公开宿主 Java 源文件、`proguard/consumer-rules.pro` R8 保留规则、38 份开源许可声明及内部 `SHA256SUMS`），完整接入方式、进程级冻结与 `libserica.so` 会话隔离契约见 **[Android 宿主集成指南](docs/ANDROID_HOST_INTEGRATION.md)**。
+- **LGPL 对应源码**：随包提供 `selenis-v*-lgpl-corresponding-source.zip`（FFmpeg 6.1.1、GNU libiconv 1.17 与 libdeflate 1.27 源码归档与重编脚本）。
+
+---
+
 ## 桌面构建（Linux / Windows）
 
 依赖：CMake 3.20+、C++17 编译器、线程库、Iconv，以及按需开启的 EGL/GLES、FreeType、libjpeg-turbo、FFmpeg 与 glslang/SPIRV-Tools/SPIRV-Cross。
@@ -139,7 +149,7 @@ python3 -B android/verify_host_and_ui.py --out-dir out-apk --allow-custom-signer
 
 ## 合同测试（Linux ASan + UBSan）
 
-`tests/android_host_contracts` 与 `tests/debug_skip` 支持独立或联合挂载至 CMake 工程，配合 `-DSELENIS_SANITIZERS=ON` 通过 `ctest --output-on-failure` 运行 9 组内存与契约回归测试。Android 宿主与启动台另含 `android/verify_host_and_ui.py`（全量 JVM 契约断言与 11+3 JNI 签名核验）。
+`tests/android_host_contracts` 与 `tests/debug_skip` 支持独立或联合挂载至 CMake 工程，配合 `-DSELENIS_SANITIZERS=ON` 通过 `ctest --output-on-failure` 运行 10 组内存与契约回归测试。Android 宿主与启动台另含 `android/verify_host_and_ui.py`（全量 JVM 契约断言、11+3 JNI 签名与 4 个原生回调核验、R8 规则检查以及 ELF 16 KiB 页对齐与符号可见性校验）。
 
 ---
 
