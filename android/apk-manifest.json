@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "release": "0.1.1",
+  "release": "0.1.2",
   "project_license": "GPL-3.0-or-later",
   "package_id": "org.selenis.player",
   "preview_package_id": "org.selenis.uipreview",
@@ -10,7 +10,7 @@
   "page_alignment_kib": 16,
   "signer_sha256": "9de19a4356f8c9d7526f9c6200883ef851dedfb28d602454fadf4ed9e0f89cef",
   "notice_inventory": "notice-inventory.json",
-  "notice_inventory_sha256": "70e941beb71f6f1669ddb73d3a301e86b927a7a7a86afd432fcd69bf37660ec9",
+  "notice_inventory_sha256": "c6508a3fd61a51fca3a9f42498ffdb6990055f615d1849a89e8eae1322bd4c3d",
   "notice_file_count": 38,
   "native_api": {
     "activity_descriptors": {
@@ -89,8 +89,8 @@
       "sha256": "54068dbbd5a695b31e63373d3460d322cd93ed8ac9ffb577d16e8bc5947ba702"
     },
     "libserica.so": {
-      "bytes": 914624,
-      "sha256": "373347db05491bf16bc5ace40a0b9e6e8edc97180cbbe86b1bda104daefa7938"
+      "bytes": 918080,
+      "sha256": "2b51204b92b31f294eae2ea478862eac2ffea10c389f146b28ffa0364f92eb72"
     }
   }
 }

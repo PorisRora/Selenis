@@ -649,7 +649,7 @@ final class SettingsDialog {
 
         LinearLayout aboutRow = buildLinkRow(
                 activity, theme, R.drawable.ic_info, theme.pineAccent,
-                "关于 Selenis 与开源组件许可", "0.1.1", theme.textTertiary);
+                "关于 Selenis 与开源组件许可", "0.1.2", theme.textTertiary);
         aboutRow.setOnClickListener(v -> NoticesDialog.show(activity, theme, sericaBundled, host::onTrackDialog));
         infoGroup.addView(aboutRow, new LinearLayout.LayoutParams(-1, -2));
 

@@ -1,6 +1,6 @@
 {
   "Selenis": {
-    "version": "0.1.1",
+    "version": "0.1.2",
     "license": "GPL-3.0-or-later",
     "linkage": "project library",
     "upstream": "https://github.com/PorisRora/Selenis",
@@ -15,7 +15,10 @@
     "upstream": "https://github.com/PorisRora/Serica",
     "notices": [
       "project/Serica-GPL-3.0.txt"
-    ]
+    ],
+    "source_commit": "7623b4483919acd63fdbe3b37af1267b1de772f3",
+    "source_patch": "Serica-player-fixes.patch",
+    "source_patch_sha256": "88d4ed0f6c5bf624204d778108b1855a8d7e54c0603669ab46ee947f90397319"
   },
   "Lua": {
     "version": "5.1.5",
