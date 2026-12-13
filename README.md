@@ -18,115 +18,82 @@
   </p>
 </div>
 
-**Selenis（素月）** 是开源的 Artemis 兼容播放器。选择游戏文件夹即可启动支持的作品。安装包内置 [Serica（轻绡）](https://github.com/PorisRora/Serica)，需要 E-mote 动态立绘时自动加载。开发者也可以将 C++17 / Lua 运行时接入自己的启动器。
+**Selenis（素月）** 是开源的 Artemis 兼容播放器，内置 [Serica（轻绡）](https://github.com/PorisRora/Serica) 动态立绘支持。需要 Android 9 及以上的 ARM64 设备，游戏文件请自行准备。
 
-[开始游戏](#开始游戏) · [与原版对比](#与-artemis-原版对比) · [游戏表现](#本版游戏表现) · [存档管理](#存档管理) · [开发者接入](#宿主集成和源码)
-
-**v0.1.3 更新**　改进分卷读取和后台恢复，增加存档导入冲突提示与导出校验，减少对白静置和菜单切页时的重复计算，修正动态立绘的动画时序。
+**v0.1.3** 改进了分卷读取、后台恢复和存档保护，降低了对白静置时的 CPU 占用，修正了 E-mote 动画时序。
 
 ## 开始游戏
 
-1. **安装播放器**　需要 Android 9 或更高版本的 64 位 ARM 设备。只需安装 `Selenis-player-arm64.apk`，游戏文件需自行准备。
-2. **选择目录**　点「选择游戏文件夹」，授权访问游戏根目录。保持原有目录结构，将 PFS 主包和分卷放在一起。
-3. **检查并启动**　若出现「准备分卷」，先确认剩余空间。检查通过后点「进入游戏」。首次使用建议选隔离模式，避免改写已有进度。
+1. 安装 `Selenis-player-arm64.apk`，点「选择游戏文件夹」并授权访问游戏根目录。
+2. 保留原目录结构和全部分卷。若提示「准备分卷」，确认可用空间后继续。
+3. 检查通过后点「进入游戏」。首次使用建议选择默认的隔离模式。
 
-> 从 GitHub 正式版 v0.1.2 升级时可直接覆盖安装。若系统提示签名冲突，请保留原应用，先从「存档管理」导出隔离存档。
+> GitHub 正式版可直接覆盖升级。如遇签名冲突，请先在原应用中导出隔离存档。
 
 | 深色主题 | 浅色主题 |
 | :---: | :---: |
-| ![深色主题的横屏启动台](docs/screenshots/launcher-dark.png) | ![浅色主题的横屏启动台](docs/screenshots/launcher-light.png) |
+| ![深色主题](docs/screenshots/launcher-dark.png) | ![浅色主题](docs/screenshots/launcher-light.png) |
 
 <details>
 <summary>查看存档设置与竖屏布局</summary>
 
-| 存档模式设置 | 竖屏启动台 |
-| :---: | :---: |
-| ![存档模式设置](docs/screenshots/settings.png) | <img src="docs/screenshots/launcher-portrait.png" alt="竖屏启动台" width="220"> |
-
-截图使用空游戏库与示例目录，不含商业游戏内容。
-
-</details>
-
-## 与 Artemis 原版对比
-
-我们在 MuMu Android 15 上，用同一个 E-mote 模型、同一组指令和相同的时间步长，逐帧对比 **Selenis v0.1.3** 随包的 `libserica.so` 和 **Artemis Android ARM64 Rev3294**。
-
-在 **54 组操作、711 个采样点**中，口型、图层变换和时间轴等受测状态均在容差内一致。下表列出其中几个例子。
-
-| 检查项 | Selenis v0.1.3 | Artemis 原版 Rev3294 |
-| --- | --- | --- |
-| `Step` / `Skip` 当帧的横向位移 | 0 | 0 |
-| 下一次有效推进时的横坐标 | −73.43 → −64.00 | −73.43 → −64.00 |
-| `Pass` 当帧的 `isAnimating()` | 真 | 真 |
-| 独立口型过渡的 `face_talk` | 0 → 1 → 2 → 3 | 0 → 1 → 2 → 3 |
-| 上述各步的 `isAnimating()` | 真 → 真 → 真 → 假 | 真 → 真 → 真 → 假 |
-| 叠加时间轴的淡出权重 | 1 → ⅔ → ⅓ → 0 | 1 → ⅔ → ⅓ → 0 |
-
-两边在 `Step` 和 `Skip` 当帧都保持原位，下一次有效推进时才显示位移。这组验证只覆盖指定模型和操作，整图渲染仍有像素差异。
-
-## 本版游戏表现
-
-以下为 **Selenis v0.1.3 内核**在 MuMu Android 15、60 Hz 下的实测。原版没有同条件的游戏性能复测数据。
-
-| 场景 | 实测结果 |
-| --- | --- |
-| 连续点击 45 次推进对白 | 平均 **59.35 FPS**，两轮的帧间隔 P95 均为 16.7 ms |
-| 反复切换设置页 | 每次切页最长呈现间隔的中位数 **58.3 ms**，P95 为 83.3 ms |
-| 正文静置 30 秒 | 两款游戏的渲染线程分别占单核 **8.82%** 和 **9.73%** |
-| 从设置返回正文后静置 30 秒 | 相同两款游戏分别为 **9.17%** 和 **10.38%** |
-
-<details>
-<summary>测试条件、版本改进和已知长帧</summary>
-
-测试使用 ARM64 应用，固定 Java 宿主和 Serica，只替换 Selenis 内核。正式 APK 中的 `libselenis_android.so` 与受测文件逐字节一致。最终随包的 `libserica.so` 另做了上面的动画验证。
-
-- 静置每个场景各测 4 轮，表中取中位数。与上一版 Selenis 相比，四组渲染线程占用相对下降约 15%–19%。模拟器数据无法换算成手机耗电或温升。
-- 切页共测 48 次。这里统计相邻两次画面呈现之间的最长间隔。点击到新页面可见的时间另需测量，首次打开设置未测得稳定提速。
-- 角色首次出现仍可能有长帧。两轮对白的最长间隔分别为 250.0 ms 和 216.7 ms。调试面板显示的是提交帧率，画面静止时会跳过重复提交。
-
-[查看历史版本与官核的对照记录](https://github.com/PorisRora/Selenis/blob/fa8bd8f46332c42a687c34bbabb0d3b46d091c6e/README.md#与-artemis-原版对比)
+<table>
+  <thead>
+    <tr>
+      <th align="center" width="78%">存档设置</th>
+      <th align="center" width="22%">竖屏</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center" valign="middle" width="78%">
+        <a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="存档模式与管理" width="650"></a>
+      </td>
+      <td align="center" valign="middle" width="22%">
+        <a href="docs/screenshots/launcher-portrait.png"><img src="docs/screenshots/launcher-portrait.png" alt="竖屏启动台" width="150"></a>
+      </td>
+    </tr>
+  </tbody>
+</table>
 
 </details>
 
 ## 存档管理
 
-| 模式 | 进度写到哪里 | 使用建议 |
-| --- | --- | --- |
-| **隔离模式** | Selenis 的应用私有目录 | 首次使用或想保留原进度时选用。卸载或清除应用数据前请导出存档。 |
-| **官核模式** | 游戏根目录 | 与原播放器共享进度。先备份，再授予本机可写目录和所需的存储权限。 |
+- **隔离模式（默认）** 将进度保存在应用私有目录。卸载或清除应用数据前，请先导出存档。
+- **官核模式** 直接读写游戏目录中的存档。需要可写路径与相应权限，建议先备份。
 
-切换模式会保留两处存档。**退出游戏后**，在「存档管理」中操作备份和导入。
+切换模式会保留两边的进度。退出游戏后，可在「存档管理」中导入或导出。恢复备份时，选择实际存放 `.dat` 文件的目录。
 
-- **导出备份**时，播放器会逐个读回文件并核对。目标文件夹已有内容时，播放器会另建 `Selenis-…` 备份目录。恢复时请选择实际存放 `.dat` 的文件夹。
-- **导入**前会列出将被替换的剧情槽、全局进度和设置。文件不完整、压缩校验失败或确认后又出现新冲突时，导入会中止。
-- 若提示**剧情已保存，但全局进度或设置写入失败**，请保留当前会话，检查可用空间和目录权限后再保存。
+## 与 Artemis 原版对比
 
-<details>
-<summary>手动导入时如何选择存档目录？</summary>
+同一 E-mote 模型、相同操作下，v0.1.3 随包的 Serica 与原版在 **711 个采样点**上的受测动画状态均在容差内一致。整图渲染仍有像素差异。
 
-播放器依次检查游戏根目录、`save/`、`savedata/`，优先选择含剧情槽的目录。若都没有剧情槽，则选取首个含全局进度或设置的目录。确认框会显示来源。播放器不会混合不同目录的文件，也不会改变官核模式的写入位置。
+| 动画行为 | Selenis v0.1.3 | Artemis Rev3294 |
+| --- | :---: | :---: |
+| `Step` / `Skip` 当帧 | 保持原位 | 保持原位 |
+| 下一次有效推进 | 显示位移 | 显示位移 |
+| `Pass` 当帧 | 继续动画 | 继续动画 |
+| 口型过渡结束时的 `isAnimating()` | `false` | `false` |
 
-</details>
+### 本版游戏表现
 
-## 常见问题
+| 场景 | Selenis v0.1.3 内核 |
+| --- | ---: |
+| 连续推进 45 次对白 | 平均 59.35 FPS |
+| 反复切设置页 | 最长呈现间隔中位数 58.3 ms |
+| 正文静置 30 秒 | 渲染线程占单核 8.82% / 9.73%（两款游戏） |
 
-**为什么需要准备分卷？** 能随机读取的分卷可以直接打开。若文件提供方只能顺序读取，确认后播放器会在应用私有目录准备必要的副本。若提供方没有报告大小或修改时间，启动时可能要重新读取。将游戏移出游戏库时可选择清理本地资源缓存，原游戏和存档会保留。
-
-**为什么通过体检仍会缺文件？** 体检检查启动配置、平台表和已挂载资源，不会执行完整剧情。缺少脚本引用的图像、音频或影片时，仍可能影响后续演出。当前宿主会拒绝非空 `SIDE_PICTURE`、非零 `POWER_SAVING` 和启用 `NO_SAVE` 的配置，并提示对应字段。
-
-**按钮为什么偶尔点不到？** 部分带裁剪区域的动画按钮和原生控件仍不支持命中测试。可拖动的存档缩略图在极短按压时可能漏点，可尝试稍长的点按。
+数据来自 MuMu Android 15、60 Hz。游戏性能未与原版同条件复测，真机功耗待验。[详细结果](https://github.com/PorisRora/Selenis/releases/tag/v0.1.3)
 
 ## 宿主集成和源码
 
-| 用途 | 下载与说明 |
-| --- | --- |
-| 集成 Android 播放器 | [jniLibs 开发包](https://github.com/PorisRora/Selenis/releases/download/v0.1.3/selenis-v0.1.3-android-arm64-jniLibs.zip) 包含 9 个 ARM64 动态库、7 份宿主 Java 源文件、R8 保留规则、38 份许可声明及校验清单。请同时更新全部 Java 文件，包含新增的 `HostWarning.java`。 |
-| 复现随包立绘库 | 在 [Serica v0.1.1 源码](https://github.com/PorisRora/Serica/tree/cfa8d385816a5d7083efbc37df7ed28a72539298) 上应用 [Serica-player-fixes.patch](https://github.com/PorisRora/Selenis/releases/download/v0.1.3/Serica-player-fixes.patch)。[来源清单](android/assets/notices/sources.json) 记录了基准提交与补丁哈希。 |
-| 重编随包依赖 | [对应源码与构建脚本](https://github.com/PorisRora/Selenis/releases/download/v0.1.3/selenis-v0.1.3-lgpl-corresponding-source.zip) 包含 FFmpeg 6.1.1、GNU libiconv 1.17 和 libdeflate 1.27。 |
+[Android 接入指南](docs/ANDROID_HOST_INTEGRATION.md) · [jniLibs 开发包](https://github.com/PorisRora/Selenis/releases/download/v0.1.3/selenis-v0.1.3-android-arm64-jniLibs.zip) · [第三方依赖源码](https://github.com/PorisRora/Selenis/releases/download/v0.1.3/selenis-v0.1.3-lgpl-corresponding-source.zip)
 
-本版保留 14 个 JNI 入口。自定义启动器可指定动态库目录或逐库覆盖路径，使用 `SelenisHost.inspect` 体检游戏。宿主若自己管理存档传输，请按 [Android 宿主集成指南](docs/ANDROID_HOST_INTEGRATION.md) 处理与游戏会话的互斥。
+开发包包含 9 个 ARM64 动态库、7 份宿主 Java 源文件、R8 规则和许可声明。复现随包立绘库时，请在 [Serica v0.1.1](https://github.com/PorisRora/Serica/tree/cfa8d385816a5d7083efbc37df7ed28a72539298) 上应用 [对应补丁](https://github.com/PorisRora/Selenis/releases/download/v0.1.3/Serica-player-fixes.patch)。
 
-## 技术架构
+<details>
+<summary>引擎架构</summary>
 
 <p align="center">
   <picture>
@@ -141,7 +108,7 @@
 - **可选的 E-mote 支持**　Android 宿主在需要时加载 `libserica.so` 并校验 ABI。纯 2D 游戏无需加载该库。主引擎和立绘库均采用 GPL-3.0-or-later。
 - **Android 诊断**　调试面板显示提交帧率、P95、最长单帧耗时与原生堆占用。在静止画面上，播放器可以复用上次提交的画面。
 
-## 构建与测试
+</details>
 
 <details>
 <summary>Android ARM64 构建与打包</summary>
@@ -211,9 +178,12 @@ cmake --build build --config Release --parallel
 
 </details>
 
-Linux 下的 [Android 宿主契约测试](tests/android_host_contracts) 和 [回看测试](tests/debug_skip) 可独立运行。启用 `SELENIS_SANITIZERS` 后可以用 ASan 和 UBSan 检查异常路径，完整命令见 [Linux CI](.github/workflows/ci.yml)。[Android 校验工具](android/verify_host_and_ui.py) 还会检查 JVM 宿主行为、JNI 签名、R8 保留规则、ELF 导出和 16 KiB 对齐。
+[Linux CI](.github/workflows/ci.yml) · [Android 校验工具](android/verify_host_and_ui.py) · [宿主测试](tests/android_host_contracts) · [回看测试](tests/debug_skip)
 
-v0.1.3 已核验签名、9 个动态库和 14 个 JNI 入口。[GitHub CI](https://github.com/PorisRora/Selenis/actions/runs/49058328232) 的 15 个 Linux 测试通过。Android 游戏测试用的是同内核的隔离测试包，正式 APK 尚待实体手机验证。
+## 已知限制
+
+- 缺少平台表或演出资源的游戏可能无法正常运行。当前不支持非空 `SIDE_PICTURE`、非零 `POWER_SAVING` 和启用 `NO_SAVE` 的配置。
+- 部分裁剪区域内的控件可能无法点击，极短按压可拖动的存档缩略图时也可能漏点。
 
 ## 许可与第三方组件
 
