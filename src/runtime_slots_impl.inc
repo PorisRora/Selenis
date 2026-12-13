@@ -260,7 +260,7 @@
             || has_fullscreen_video() || has_unarchivable_layer_video(native_bows) || !video_completions.empty()
             || homing_glyph || active_glyph_homing || avoid_active
             || backlog_requested
-            || !sliders.empty() || (!native_bows && has_active_layer_shader()) || anime.size()
+            || !sliders.empty() || (!native_bows && has_active_layer_shader())
             || native_layer_events.has_active_dragging() || pending_layer_events.has_active_dragging()))
             throw std::logic_error("joint slots do not support this active presentation or callback state");
     }
@@ -1677,8 +1677,6 @@
         decltype(Impl::layer_tween_owners) tween_owners = live.layer_tween_owners;
         decltype(Impl::layer_tween_continuations) tween_continuations = live.layer_tween_continuations;
         decltype(Impl::displayed_animation_properties) displayed_animations = live.displayed_animation_properties;
-        AnimeCommands anime = live.anime;
-        AnimeImages anime_images = live.anime_images;
         decltype(Impl::video_layers) video_layers = live.video_layers;
         decltype(Impl::sliders) sliders = live.sliders;
         decltype(Impl::backlog_roots) backlog_roots = live.backlog_roots;
@@ -1838,8 +1836,6 @@
             live.layer_tween_owners.swap(tween_owners);
             live.layer_tween_continuations.swap(tween_continuations);
             live.displayed_animation_properties.swap(displayed_animations);
-            live.anime.swap(anime);
-            live.anime_images.swap(anime_images);
             live.video_layers.swap(video_layers);
             live.sliders.swap(sliders);
             live.backlog_roots.swap(backlog_roots);
@@ -2876,13 +2872,22 @@
             result.disposition = SlotPublishDisposition::committed;
             result.visible_generation = 1; // BOWS has no wire generation.
             const auto t4 = std::chrono::steady_clock::now();
-            if(result.disposition==SlotPublishDisposition::committed && variable_persistence) {
-                try {variable_persistence->save(variables,read_tracking,true);}
-                catch(const std::exception& error) {
-                    // A diagnostic allocation failure cannot hide an already committed story.
-                    try { result.detail="story committed; independent global/system save failed: ";result.detail+=error.what(); }
-                    catch (...) { result.detail.clear(); }
-                }
+            if(variable_persistence) {
+                const auto warn_partial = [&](const char* detail) noexcept {
+                    // The story is already durable. Report the independent failure even
+                    // to script callers, which do not receive SlotPublishResult. Never
+                    // re-enter Lua or turn a reporting failure into a failed story save.
+                    constexpr auto partial = "story committed; independent global/system save failed";
+                    try {
+                        result.detail = partial;
+                        if (detail) { result.detail += ": "; result.detail += detail; }
+                    } catch (...) { result.detail.clear(); }
+                    try { record("save_global_failed", file, result.detail.empty() ? partial : result.detail); }
+                    catch (...) { if (dropped != SIZE_MAX) ++dropped; }
+                };
+                try { variable_persistence->save(variables, read_tracking, true); }
+                catch (const std::exception& error) { warn_partial(error.what()); }
+                catch (...) { warn_partial(nullptr); }
             }
             const auto t5 = std::chrono::steady_clock::now();
             const auto flush_after = slot_options && slot_options->store

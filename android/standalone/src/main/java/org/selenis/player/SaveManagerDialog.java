@@ -12,6 +12,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -22,7 +23,7 @@ import java.util.function.Consumer;
  */
 final class SaveManagerDialog {
     interface Actions {
-        void onImportFromGameFolder(SaveManager.SaveSummary officialSource, boolean overwriteConfirmed);
+        void onImportFromGameFolder(SaveManager.SaveSummary officialSource, Set<String> approved);
         void onPickImportFolder();
         void onPickExportFolder();
         void onRefreshSaveScan();
@@ -114,7 +115,7 @@ final class SaveManagerDialog {
                 buildDetailLine(iso),
                 iso.hasSlotSaves() ? theme.readyAccent : theme.textSecondary);
         LinearLayout offCell = makeStoreCard(activity, theme,
-                "游戏目录官核存档",
+                off.fromSubfolder() ? "子目录 " + off.sourceSubfolder + "/" : "游戏目录官核存档",
                 off.hasSlotSaves() ? (off.slotCount + " 个槽位") : (off.hasAnySaves() ? "仅系统配置" : "未检测到"),
                 buildDetailLine(off),
                 off.hasAnySaves() ? theme.sericaAccent : theme.textTertiary);
@@ -142,11 +143,11 @@ final class SaveManagerDialog {
         } else if (!off.hasAnySaves()) {
             gameImportSub = "当前游戏目录未检出 BOWS/BOWG/BOWX 官核存档";
             gameImportAccent = theme.textTertiary;
-        } else if (!iso.hasSlotSaves()) {
-            gameImportSub = "隔离库无槽位存档 · 可安全导入 " + off.totalFiles() + " 个文件";
+        } else if (off.conflictsWith(iso).isEmpty()) {
+            gameImportSub = "无同名存档 · 可导入 " + off.totalFiles() + " 个文件";
             gameImportAccent = theme.readyAccent;
         } else {
-            gameImportSub = "隔离库已有 " + iso.slotCount + " 个槽位 · 需确认后覆盖导入";
+            gameImportSub = "隔离库有同名文件 · 需确认后覆盖导入";
             gameImportAccent = theme.warnAccent;
         }
         LinearLayout importGameRow = buildActionRow(
@@ -160,7 +161,7 @@ final class SaveManagerDialog {
                     () -> {
                         dialog.dismiss();
                         if (actions != null) {
-                            actions.onImportFromGameFolder(off, iso.hasSlotSaves());
+                            actions.onImportFromGameFolder(off, off.conflictsWith(iso));
                         }
                     }, tracker));
         }
@@ -184,13 +185,13 @@ final class SaveManagerDialog {
 
         addRowDivider(activity, theme, actionGroup);
 
-        boolean canExport = iso.hasAnySaves();
+        boolean canExport = iso.hasAnySaves() && !iso.hasPendingJournal && !iso.manifestCorrupt;
         LinearLayout exportRow = buildActionRow(
                 activity, theme, R.drawable.ic_export, canExport ? theme.sericaAccent : theme.textTertiary,
                 "手动导出隔离存档到文件夹",
                 canExport
-                        ? ("导出全部 " + iso.totalFiles() + " 个隔离存档文件（" + SaveManager.formatBytes(iso.totalBytes) + "），兼容官核目录")
-                        : "当前隔离存档库尚无可导出的存档文件",
+                        ? ("导出 " + iso.totalFiles() + " 个文件（" + SaveManager.formatBytes(iso.totalBytes) + "）。目标目录非空时自动新建备份文件夹")
+                        : (iso.hasAnySaves() ? "请先恢复隔离库再导出" : "当前隔离存档库尚无可导出的存档文件"),
                 canExport);
         if (canExport) {
             exportRow.setOnClickListener(v -> {
@@ -252,11 +253,12 @@ final class SaveManagerDialog {
                                          SaveManager.SaveSummary isolated,
                                          Runnable onConfirm,
                                          Consumer<Dialog> tracker) {
-        boolean hasExistingSlots = isolated != null && isolated.hasSlotSaves();
-        String title = hasExistingSlots ? "确认覆盖导入官核存档？" : "可安全导入官核存档";
+        Set<String> conflicts = source.conflictsWith(isolated);
+        boolean overwrite = !conflicts.isEmpty();
+        String title = overwrite ? "确认覆盖同名存档？" : "导入官核存档";
         StringBuilder msg = new StringBuilder();
         msg.append("来源：").append(sourceLabel);
-        if (source.sourceSubfolder != null && !source.sourceSubfolder.isEmpty()) {
+        if (source.fromSubfolder()) {
             msg.append(" / ").append(source.sourceSubfolder);
         }
         msg.append("\n检测到 ").append(source.slotCount).append(" 个剧情槽位");
@@ -264,18 +266,24 @@ final class SaveManagerDialog {
         if (aux > 0) msg.append("、").append(aux).append(" 个系统/配置文件");
         if (source.thumbnailCount > 0) msg.append("、").append(source.thumbnailCount).append(" 张缩略图");
         msg.append("（共 ").append(source.totalFiles()).append(" 个文件，")
-                .append(SaveManager.formatBytes(source.totalBytes)).append("）。\n\n");
-        if (hasExistingSlots) {
-            msg.append("警告：隔离私有存档库中已有 ").append(isolated.slotCount)
-                    .append(" 个剧情槽位存档！继续导入将覆盖隔离库中的同名存档与全局记录（源目录文件不会被修改或删除）。\n建议先使用「手动导出」备份当前进度后再确认覆盖。");
+           .append(source.hasUnknownSizes() ? "部分文件大小未知" : SaveManager.formatBytes(source.totalBytes))
+           .append("）。\n\n");
+        if (overwrite) {
+            msg.append("将替换隔离库中的 ").append(conflicts.size()).append(" 个同名文件，可能影响剧情、已读记录或设置。\n");
+            int listed = 0;
+            for (String name : conflicts) {
+                if (listed++ == 4) { msg.append("…\n"); break; }
+                msg.append(name).append('\n');
+            }
+            msg.append("建议先导出备份。源目录文件保持不变。");
         } else {
-            msg.append("隔离私有存档库目前尚无剧情槽位存档，可以安全导入，不会覆盖已有游玩进度。源目录文件保持只读不变。");
+            msg.append("隔离库中没有同名文件。导入不会修改源目录。");
         }
-        String confirmText = hasExistingSlots ? "确认覆盖导入" : "安全导入";
-        int accent = hasExistingSlots ? theme.warnAccent : theme.readyAccent;
-        int softBg = hasExistingSlots ? theme.warnSoftBg : theme.readySoftBg;
-        int rim = hasExistingSlots ? theme.warnRim : theme.readyRim;
-        int iconRes = hasExistingSlots ? R.drawable.ic_shield_alert : R.drawable.ic_import;
+        String confirmText = overwrite ? "确认覆盖导入" : "导入";
+        int accent = overwrite ? theme.warnAccent : theme.readyAccent;
+        int softBg = overwrite ? theme.warnSoftBg : theme.readySoftBg;
+        int rim = overwrite ? theme.warnRim : theme.readyRim;
+        int iconRes = overwrite ? R.drawable.ic_shield_alert : R.drawable.ic_import;
 
         return showGlassConfirmDialog(
                 activity, theme, iconRes, accent, softBg, rim,
@@ -333,7 +341,12 @@ final class SaveManagerDialog {
         body.setLineSpacing(0f, 1.36f);
         LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(-1, -2);
         bodyLp.topMargin = SelenisTheme.dp(activity, 12);
-        card.addView(body, bodyLp);
+        // Leave the actions reachable on short landscape displays even for
+        // a long folder label and several conflicting filenames.
+        int available = Math.max(SelenisTheme.dp(activity, 60), screenH - SelenisTheme.dp(activity, 202));
+        SelenisTheme.MaxHeightScrollView details = new SelenisTheme.MaxHeightScrollView(activity, available);
+        details.addView(body, new FrameLayout.LayoutParams(-1, -2));
+        card.addView(details, bodyLp);
 
         LinearLayout btnRow = new LinearLayout(activity);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -391,21 +404,24 @@ final class SaveManagerDialog {
             rim = theme.sericaRim;
             iconRes = R.drawable.ic_save;
             headline = "当前使用官核共享存档模式";
-            detail = "启动游戏时将直接读写游戏目录中的官核存档。你仍可随时在此将官核存档手动备份至隔离库，或导出隔离库存档。";
-        } else if (off.hasAnySaves() && !iso.hasSlotSaves()) {
+            detail = off.fromSubfolder()
+                    ? "共享模式读写游戏根目录。检测到的存档位于 " + off.sourceSubfolder
+                            + "/，可手动导入后切换到隔离模式使用。不同目录的存档不会自动合并。"
+                    : "共享模式读写游戏根目录。你仍可在此手动导入或导出隔离库存档。";
+        } else if (off.hasAnySaves() && off.conflictsWith(iso).isEmpty()) {
             accent = theme.readyAccent;
             fill = theme.readySoftBg;
             rim = theme.readyRim;
             iconRes = R.drawable.ic_check;
             headline = "检测到官核存档，可安全手动导入";
-            detail = "隔离私有库目前尚无槽位存档，导入不会覆盖任何已有进度；不会自动导入，请按需点击下方按钮。";
+            detail = "隔离库中没有同名文件。需要时可在下方手动导入。";
         } else if (off.hasAnySaves()) {
             accent = theme.warnAccent;
             fill = theme.warnSoftBg;
             rim = theme.warnRim;
             iconRes = R.drawable.ic_shield_alert;
-            headline = "隔离库已有槽位存档（支持确认后覆盖）";
-            detail = "当前游戏目录含 " + off.slotCount + " 个官核槽位，隔离库已有 " + iso.slotCount + " 个槽位。如需导入官核存档，请先导出备份后再确认覆盖。";
+            headline = "隔离库有同名存档";
+            detail = "同名文件可能包含已读记录、全局进度或设置。建议先导出备份，再确认覆盖。";
         } else {
             accent = theme.pineAccent;
             fill = theme.pineSoftBg;

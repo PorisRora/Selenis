@@ -1281,21 +1281,27 @@ DrawList traverse(const GraphView& graph, const SceneLimits& limits, unsigned wi
                   Color clear, const SceneContent* content = nullptr,
                   std::vector<SceneDrawableGeometry>* geometry = nullptr, bool publish_matrices = true) {
     DrawList result{width, height, clear, {}};
-    // This traversal never edits graph entries or calls foreign graph editors.
-    // Borrow only until it returns; resolve each ID once when queuing its visit.
-    struct BorrowedVisit : Visit { const Entry* entry; };
-    std::vector<BorrowedVisit> pending;
-    pending.reserve(graph.entries.size());
-    const auto roots = ordered_children(graph, scene_root);
-    for (auto it = roots.rbegin(); it != roots.rend(); ++it)
-        pending.push_back({{*it, {}, {}, {}, true, 1}, &require(graph, *it)});
-    std::size_t visited = 0;
-    while (!pending.empty()) {
-        auto visit = std::move(pending.back());
-        pending.pop_back();
-        if (++visited > graph.entries.size()) throw std::logic_error("cycle or duplicate scene child");
-        if (visit.depth > limits.max_depth) throw std::length_error("scene depth budget exceeded");
-        const auto& entry = *visit.entry;
+    // Both callers validated this exact graph before entering. Consume the
+    // proven order once, with only the ancestor transforms on the stack.
+    // Geometry queries visit hidden subtrees but never publish their matrices.
+    const auto& plan = graph.entries.validation_order;
+    const auto count = graph.entries.size();
+    if (count && (!plan || plan->visits.size() != count))
+        throw std::logic_error("scene traversal has no validated order");
+    std::vector<Visit> path;
+    path.reserve(std::min(count, limits.max_depth));
+    for (std::size_t i = 0; i < count;) {
+        const auto& step = plan->visits[i++];
+        if (!step.depth || step.depth > path.size() + 1)
+            throw std::logic_error("inconsistent scene depth");
+        if (step.depth > limits.max_depth) throw std::length_error("scene depth budget exceeded");
+        path.resize(step.depth - 1);
+        Visit visit = path.empty() ? Visit{scene_root, {}, {}, {}, true, 0} : path.back();
+        const auto& item = graph.entries.indexed(step.index);
+        const auto& entry = item.second;
+        if (entry.parent != visit.id) throw std::logic_error("inconsistent scene parent");
+        visit.id = item.first;
+        visit.depth = step.depth;
         const auto& node = entry.node();
         visit.transform = compose_affine(visit.transform,node.properties.transform);
         // ExecuteOrDisplay updates the held matrix before its own visibility gate.
@@ -1347,20 +1353,13 @@ DrawList traverse(const GraphView& graph, const SceneLimits& limits, unsigned wi
                 }
             }
         }
-        // A direct Group draws its children with the accumulated matrix/alpha.
-        // Its own render style is retained for a later intermediate composite.
-        if ((visit.visible || geometry) && !entry.children.empty()) {
-            const auto children = ordered_child_ids(graph, entry.children.read());
-            for (auto it = children.rbegin(); it != children.rend(); ++it) {
-                const auto& child = require(graph, *it);
-                if (child.parent != visit.id) throw std::logic_error("inconsistent scene parent");
-                if (visit.depth == std::numeric_limits<std::size_t>::max())
-                    throw std::length_error("scene depth overflow");
-                pending.push_back({{*it, visit.transform, visit.tint, visit.clip, visit.visible, visit.depth + 1}, &child});
-            }
+        if (entry.children.empty()) continue;
+        if (visit.visible || geometry) {
+            path.push_back(visit);
+        } else {
+            while (i < count && plan->visits[i].depth > step.depth) ++i;
         }
     }
-    if (geometry && visited != graph.entries.size()) throw std::logic_error("unreachable scene node");
     validate_draw_list(result,limits.render);
     return result;
 }
@@ -1652,7 +1651,7 @@ struct PassVisit {
     std::size_t pass = 0;
     const Graph* graph = nullptr;
     const SceneContent* content = nullptr;
-    std::optional<DrawQuad> command;
+    bool is_command = false;
 };
 bool translation_only(Affine2D transform) {
     return transform.a == 1 && transform.b == 0 && transform.c == 0 && transform.d == 1;
@@ -2161,7 +2160,11 @@ DrawList traverse_intermediate(const Graph& graph, const SceneLimits& limits,
     AllocationCandidate allocations;
     passes.reserve(budget.targets + 1);
     passes.push_back({{width, height, clear, {}}, {0,0}, 0, 0, 1, false, {}, {}, {}, {}});
+    // The common visit needs just the incoming context. Keep the extra
+    // DrawQuads in matching LIFO order only for interleaved content, not
+    // in every queued layer and group. Stage styles before children as usual.
     std::vector<PassVisit> pending;
+    std::vector<DrawQuad> local_commands;
     pending.reserve(graph.entries.size());
     std::size_t commands = 0;
     const auto append = [&](std::size_t pass, DrawQuad quad) {
@@ -2224,7 +2227,8 @@ DrawList traverse_intermediate(const Graph& graph, const SceneLimits& limits,
                     if (quad.shader) throw std::logic_error("nested content shader composition is unsupported");
                     quad.shader=shader;
                 }
-                pending.push_back({state,pass,source,local_content,std::move(quad)});
+                local_commands.push_back(std::move(quad));
+                pending.push_back({state,pass,source,local_content,true});
             }
             while (cursor && ordered[cursor-1]->command_index == index) {
                 const auto& attachment=*ordered[--cursor];
@@ -2258,9 +2262,14 @@ DrawList traverse_intermediate(const Graph& graph, const SceneLimits& limits,
     while (!pending.empty()) {
         auto visit = std::move(pending.back()); pending.pop_back();
         auto& state = visit.state;
-        if (visit.command) { append_local(visit.pass,std::move(*visit.command),state); continue; }
+        if (visit.is_command) {
+            append_local(visit.pass, std::move(local_commands.back()), state);
+            local_commands.pop_back();
+            continue;
+        }
         if (state.depth > limits.max_depth) throw std::length_error("scene attachment traversal depth budget exceeded");
-        const auto& node = require(*visit.graph, state.id).node();
+        const auto& entry = require(*visit.graph, state.id);
+        const auto& node = entry.node();
         state.transform = compose_affine(state.transform, node.properties.transform);
         if (!preflight && state.visible && node.properties.transform_active && node.matrix_cache)
             node.matrix_cache->update(state.transform);
@@ -2366,12 +2375,14 @@ DrawList traverse_intermediate(const Graph& graph, const SceneLimits& limits,
             }
             append_local(visit.pass, std::move(quad), state);
         }
-        const auto children = ordered_children(*visit.graph, state.id);
-        if (!children.empty() && state.depth == std::numeric_limits<std::size_t>::max())
-            throw std::length_error("scene child depth overflow");
-        for (auto it = children.rbegin(); it != children.rend(); ++it)
-            pending.push_back({{*it,state.transform,state.tint,state.clip,true,state.depth+1},visit.pass,
-                               visit.graph,visit.content,{}});
+        if (!entry.children.empty()) {
+            const auto children = ordered_child_ids(*visit.graph, entry.children.read());
+            if (state.depth == std::numeric_limits<std::size_t>::max())
+                throw std::length_error("scene child depth overflow");
+            for (auto it = children.rbegin(); it != children.rend(); ++it)
+                pending.push_back({{*it,state.transform,state.tint,state.clip,true,state.depth+1},visit.pass,
+                                   visit.graph,visit.content,false});
+        }
         enqueue_content(state.id,state,visit.pass,visit.graph,visit.content,
                         node.intermediate.enabled ? nullptr : node.shader);
     }
@@ -3814,6 +3825,50 @@ void Scene::visit_owned_nodes(const std::function<void(SceneNodeId, const SceneN
 const SceneNode& Scene::node_readonly(SceneNodeId id) const { return require(impl_->graph,id).node(); }
 SceneNode Scene::node(SceneNodeId id) const { return require(impl_->graph, id).node(); }
 SceneNodeId Scene::parent(SceneNodeId id) const { return require(impl_->graph, id).parent; }
+std::vector<SceneNodeId> Scene::preorder_ids(SiblingOrder direction) const {
+    const auto& graph = impl_->graph;
+    const bool descending = direction == SiblingOrder::descending;
+    std::vector<SceneNodeId> result;
+    result.reserve(graph.entries.size());
+    // Projection admission already orders parents before children and sorts
+    // siblings by their typed keys. A structural or ordering edit drops the
+    // plan or replaces it in the same Scene transaction.
+    if (const auto& plan = graph.entries.validation_order) {
+        if (!descending) {
+            for (const auto& visit : plan->visits)
+                result.push_back(graph.entries.indexed(visit.index).first);
+        } else {
+            // Reverse the postorder, not the preorder. The front of result
+            // holds the still-open ancestor chain. Finished subtrees fill
+            // from the back, so this also handles arbitrary nesting in O(n).
+            result.resize(plan->visits.size());
+            std::size_t depth = 0, tail = result.size();
+            for (const auto& visit : plan->visits) {
+                if (!visit.depth || visit.depth > depth + 1)
+                    throw std::logic_error("invalid scene traversal depth");
+                while (depth >= visit.depth) result[--tail] = result[--depth];
+                result[depth++] = graph.entries.indexed(visit.index).first;
+            }
+            // The remaining chain is already in parent-first order.
+        }
+        return result;
+    }
+    // An unprojected Scene has no retained order yet.
+    std::vector<SceneNodeId> stack;
+    const auto append = [&](SceneNodeId id) {
+        const auto children = ordered_children(graph, id);
+        if (descending) stack.insert(stack.end(), children.begin(), children.end());
+        else stack.insert(stack.end(), children.rbegin(), children.rend());
+    };
+    append(scene_root);
+    while (!stack.empty()) {
+        const auto id = stack.back();
+        stack.pop_back();
+        result.push_back(id);
+        append(id);
+    }
+    return result;
+}
 std::vector<SceneNodeId> Scene::children(SceneNodeId id) const {
     const auto ordered=ordered_children(impl_->graph,id);
     return {ordered.begin(),ordered.end()};

@@ -165,11 +165,11 @@ final class SettingsDialog {
                 SaveManager.SaveSummary iso = host.getIsolatedSaveSummary();
                 SaveManager.SaveSummary off = host.getGameOfficialSaveSummary();
                 if (mode == SaveManager.MODE_ISOLATED && off != null && off.hasAnySaves()) {
-                    if (iso == null || !iso.hasSlotSaves()) {
-                        manageBadgeRef[0].setText("可安全导入 " + off.slotCount + " 槽");
+                    if (off.conflictsWith(iso).isEmpty()) {
+                        manageBadgeRef[0].setText("可导入 " + off.totalFiles() + " 个文件");
                         manageBadgeRef[0].setTextColor(theme.readyAccent);
                     } else {
-                        manageBadgeRef[0].setText("隔离 " + iso.slotCount + " 槽 · 目录含 " + off.slotCount + " 槽");
+                        manageBadgeRef[0].setText("有同名存档 · 需确认覆盖");
                         manageBadgeRef[0].setTextColor(theme.warnAccent);
                     }
                 } else if (iso != null && iso.hasAnySaves()) {
@@ -649,7 +649,7 @@ final class SettingsDialog {
 
         LinearLayout aboutRow = buildLinkRow(
                 activity, theme, R.drawable.ic_info, theme.pineAccent,
-                "关于 Selenis 与开源组件许可", "0.1.2", theme.textTertiary);
+                "关于 Selenis 与开源组件许可", "0.1.3", theme.textTertiary);
         aboutRow.setOnClickListener(v -> NoticesDialog.show(activity, theme, sericaBundled, host::onTrackDialog));
         infoGroup.addView(aboutRow, new LinearLayout.LayoutParams(-1, -2));
 

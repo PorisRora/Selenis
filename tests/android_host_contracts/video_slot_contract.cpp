@@ -188,6 +188,69 @@ void mismatched_archive(const std::shared_ptr<const Resources>& media) {
     rejected([&]{p.save("wrong.dat");},"an unrelated creation command justified a video under the wrong id");
     check(!store->read("save/wrong.dat"),"mis-keyed slot was published");
 }
+enum class PlatformCase { rejected, strict, completed, fallback, over_budget };
+void platform_rejection(PlatformCase test, std::shared_ptr<const Resources> media = {}) {
+    struct Movie final : PlatformFullscreenVideo {
+        VideoState result;
+        explicit Movie(VideoState state) : result(state) {}
+        VideoInfo info() const override {
+            VideoInfo info{};
+            info.state=result;
+            return info;
+        }
+    };
+    auto host = std::make_shared<HeadlessHost>();
+    // A truncated EBML stream cannot be played by either backend. Simulate
+    // the asynchronous Android rejection after the script has already paused.
+    const auto name = media ? "movie/opaque-silent.ogv" : "movie/broken.webm";
+    if (!media) media = std::make_shared<MemoryResources>(
+        std::map<std::string,std::string>{{"movie/broken.webm",std::string("\x1A\x45\xDF\xA3",4)+"webm"}});
+    RuntimeOptions cfg;
+    cfg.reference_command_profile=ReferenceCommandProfile::android_arm64_rev3294;
+    cfg.command_error_policy=test == PlatformCase::strict ? CommandErrorPolicy::strict : CommandErrorPolicy::log_and_return;
+    if (test==PlatformCase::over_budget) cfg.video_decode_limits.max_rgba_bytes=8;
+    cfg.story_save=[](const SaveIntent&){};
+    unsigned delivered=0;
+    cfg.event_sink=[&](const EventRecord&){ ++delivered; };
+    cfg.enable_resource_video=true;
+    cfg.screen_dimensions=ScreenDimensions{64,32};
+    int opened=0;
+    cfg.open_platform_fullscreen_video=[&](const auto&,auto,const auto&,auto,const auto&) {
+        ++opened;
+        return std::make_unique<Movie>(test == PlatformCase::completed ? VideoState::completed : VideoState::failed);
+    };
+    Runtime runtime(host,media,cfg);
+    runtime.register_program("root.iet",{tag("wait",{{"input","1"}})});
+    runtime.start_script("root.iet");
+    runtime.step_script_frame(0);
+    const int previous=runtime.script_status();
+    runtime.dispatch_tag(tag("video",{{"file",name}}));
+    check(opened==1 && runtime.fullscreen_video_info().has_value(),"platform did not suspend the caret");
+    const auto tick = [&]{host->set_milliseconds(16);runtime.step_script_frame(16);};
+    if (test==PlatformCase::strict || test==PlatformCase::over_budget) {
+        // The protected Lua call surfaces the original message at Runtime's API.
+        bool rejected_input=false;
+        try { tick(); }
+        catch (const std::exception& e) {
+            const char* expected = test==PlatformCase::strict ? "video container open" : "video RGBA byte limit exceeded";
+            rejected_input=std::string_view(e.what()).find(expected)!=std::string_view::npos;
+        }
+        check(rejected_input,"wrong or missing video failure");
+    } else tick();
+    if (test==PlatformCase::fallback) {
+        check(runtime.fullscreen_video_info() && runtime.video_stats().tracks==1 && opened==1,
+              "working software fallback was skipped");
+        return;
+    }
+    check(!runtime.fullscreen_video_info() && runtime.script_status()==previous,
+          "platform failure left the script suspended");
+    host->set_milliseconds(32);
+    runtime.step_script_frame(32);
+    int found=0;
+    for(const auto& d:runtime.diagnostics())found+=d.code=="fullscreen_video_unavailable";
+    check(found==(test==PlatformCase::rejected ? 1 : 0) && opened==1,"wrong failure count or repeated open");
+    check(delivered==0 && runtime.video_stats().tracks==0,"false event or leaked video track after return");
+}
 void rollback(const std::shared_ptr<const Resources>& media) {
     auto store=std::make_shared<IsolatedFileStore>(); TestPlayer p(media,store,true,true);
     p.film("2","0");p.frame(0);p.save("saved.dat");
@@ -223,5 +286,10 @@ int main(int argc,char** argv) {
     run("wait-portable-fullscreen",[&]{guarded(media);});
     run("wrong-id-cannot-prove-recipe",[&]{mismatched_archive(media);});
     run("rollback-after-stage-replay",[&]{rollback(media);});
+    run("platform-rejection-gameplay",[]{platform_rejection(PlatformCase::rejected);});
+    run("platform-rejection-strict",[]{platform_rejection(PlatformCase::strict);});
+    run("platform-completion",[]{platform_rejection(PlatformCase::completed);});
+    run("platform-fallback",[&]{platform_rejection(PlatformCase::fallback,media);});
+    run("platform-budget",[&]{platform_rejection(PlatformCase::over_budget,media);});
     return failures?1:0;
 }

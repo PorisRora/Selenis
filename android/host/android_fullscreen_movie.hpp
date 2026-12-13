@@ -129,8 +129,13 @@ private:
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_tyranor_runtime_selenis_FullscreenMovie_sourceSize(JNIEnv*, jclass, jlong token) {
-    const auto state = android_movie::find(token);
-    return state ? static_cast<jlong>(state->source->size()) : -1;
+    try {
+        const auto state = android_movie::find(token);
+        return state ? static_cast<jlong>(state->source->size()) : -1;
+    } catch (...) {
+        __android_log_write(ANDROID_LOG_WARN, "SelenisMovie", "cannot query media source size");
+        return -1;
+    }
 }
 extern "C" JNIEXPORT jint JNICALL
 Java_com_tyranor_runtime_selenis_FullscreenMovie_sourceRead(JNIEnv* env, jclass, jlong token,
@@ -153,13 +158,19 @@ Java_com_tyranor_runtime_selenis_FullscreenMovie_sourceRead(JNIEnv* env, jclass,
         env->SetByteArrayRegion(buffer, offset, static_cast<jsize>(n), bytes.data());
         return static_cast<jint>(n);
     } catch (const std::exception& error) {
+        if (env->ExceptionCheck()) return -1;
         const auto type = env->FindClass("java/io/IOException");
         if (type) env->ThrowNew(type, error.what());
-        return -1;
+    } catch (...) {
+        if (env->ExceptionCheck()) return -1;
+        const auto type = env->FindClass("java/io/IOException");
+        if (type) env->ThrowNew(type, "unexpected media source read failure");
     }
+    return -1;
 }
 extern "C" JNIEXPORT void JNICALL
 Java_com_tyranor_runtime_selenis_FullscreenMovie_nativeEvent(JNIEnv*,jclass,jlong token,jint event,
         jint width,jint height,jboolean audio,jlong duration,jlong position) {
-    android_movie::report(token,event,width,height,audio,duration,position);
+    try { android_movie::report(token,event,width,height,audio,duration,position); }
+    catch (...) { __android_log_write(ANDROID_LOG_ERROR, "SelenisMovie", "cannot deliver media event"); }
 }

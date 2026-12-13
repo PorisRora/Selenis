@@ -57,8 +57,11 @@ public final class FullscreenMovie implements SurfaceHolder.Callback {
                 view.foreground = foreground;
                 view.updatePlayback();
             } catch (RuntimeException error) {
-                if (view != null) view.fail(error.toString());
-                else nativeEvent(token, 3, 0, 0, false, -1, -1);
+                if (view != null) view.fail("system decoder " + error.getClass().getName());
+                else {
+                    HostWarning.MOVIE_CREATE.report(error);
+                    nativeEvent(token, 3, 0, 0, false, -1, -1);
+                }
             }
         });
     }
@@ -140,7 +143,7 @@ public final class FullscreenMovie implements SurfaceHolder.Callback {
                     if (width > 0 && height > 0) nativeEvent(token, 1, width, height, hasAudio, duration, 0);
                     fit();
                     updatePlayback();
-                } catch (RuntimeException error) { fail(error.toString()); }
+                } catch (RuntimeException error) { fail("system decoder " + error.getClass().getName()); }
             });
             player.setOnVideoSizeChangedListener((p,w,h) -> {
                 if (p == player && w > 0 && h > 0) {
@@ -161,19 +164,22 @@ public final class FullscreenMovie implements SurfaceHolder.Callback {
             player.setDataSource(new Source(token));
             player.prepareAsync();
             updatePlayback();
-        } catch (Exception error) { fail(error.toString()); }
+        } catch (Exception error) { fail("system decoder " + error.getClass().getName()); }
     }
     @Override public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {}
     @Override public void surfaceDestroyed(SurfaceHolder holder) {
         surfaceReady = false;
         if (player == null || closed || terminal) return;
         try { updatePlayback(); if (player != null) player.setDisplay(null); }
-        catch (RuntimeException error) { fail(error.toString()); }
+        catch (RuntimeException error) { fail("system decoder " + error.getClass().getName()); }
     }
     private int samplePosition() {
         if (player != null && prepared) {
             try { lastPosition = Math.max(lastPosition, player.getCurrentPosition()); }
-            catch (IllegalStateException ignored) { /* The failed decoder can no longer report a clock. */ }
+            catch (IllegalStateException error) {
+                // Keep the last good position for a failed decoder.
+                HostWarning.MOVIE_POSITION.report(error);
+            }
         }
         return lastPosition;
     }
@@ -211,7 +217,10 @@ public final class FullscreenMovie implements SurfaceHolder.Callback {
         surface.getHolder().removeCallback(this);
         MediaPlayer old = player;
         player = null;
-        if (old != null) old.release();
+        if (old != null) {
+            try { old.release(); }
+            catch (RuntimeException error) { HostWarning.MOVIE_RELEASE.report(error); }
+        }
         root.removeView(overlay);
     }
 }

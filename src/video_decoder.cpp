@@ -39,16 +39,21 @@ void validate_video_limits(const VideoDecodeLimits& limits) {
 #ifdef SELENIS_VIDEO_FFMPEG
 class FfmpegError final : public std::runtime_error {
 public:
-    FfmpegError(int status, const char* operation, const char* message)
-        : std::runtime_error(std::string(operation) + ": " + message), status(status) {}
+    FfmpegError(int status, const char* operation, const char* message, bool container_open)
+        : std::runtime_error(std::string(operation) + ": " + message), status(status),
+          container_open(container_open) {}
     const int status;
+    const bool container_open;
+};
+struct UnsupportedCodec final : std::invalid_argument {
+    using std::invalid_argument::invalid_argument;
 };
 
-void require_ffmpeg(int result, const char* operation) {
+void require_ffmpeg(int result, const char* operation, bool container_open = false) {
     if (result >= 0) return;
     char message[AV_ERROR_MAX_STRING_SIZE]{};
     av_strerror(result, message, sizeof(message));
-    throw FfmpegError(result, operation, message);
+    throw FfmpegError(result, operation, message, container_open);
 }
 bool rejects_media_input(int status) noexcept {
     return status == AVERROR_INVALIDDATA || status == AVERROR_EOF || status == AVERROR_STREAM_NOT_FOUND
@@ -177,7 +182,7 @@ public:
         const auto opened = avformat_open_input(&format, nullptr, nullptr, &options.value);
         format_.reset(format);
         check_io();
-        require_ffmpeg(opened, "video container open");
+        require_ffmpeg(opened, "video container open", true);
         const auto information = avformat_find_stream_info(format_.get(), nullptr);
         check_io();
         require_ffmpeg(information, "video stream information");
@@ -377,7 +382,7 @@ private:
         const auto* parameters = format_->streams[index]->codecpar;
         if (audio ? !supported_audio(parameters->codec_id, format_->iformat->name)
                   : !supported_video(parameters->codec_id))
-            throw std::invalid_argument(std::string(audio ? "video audio codec is unsupported: " : "video codec is unsupported: ")
+            throw UnsupportedCodec(std::string(audio ? "video audio codec is unsupported: " : "video codec is unsupported: ")
                                          + avcodec_get_name(parameters->codec_id));
         if (!audio) validate_dimensions(parameters->width, parameters->height);
         const auto* decoder = avcodec_find_decoder(parameters->codec_id);
@@ -824,6 +829,18 @@ private:
     std::size_t limit_;
 };
 #endif
+}
+bool detail::rejected_video_input(const std::exception& error) noexcept {
+#ifdef SELENIS_VIDEO_FFMPEG
+    if (dynamic_cast<const UnsupportedCodec*>(&error)) return true;
+    // libavformat can return EINVAL when the format whitelist rejects a
+    // recognized container. Do not suppress argument errors in other stages.
+    if (const auto* ff = dynamic_cast<const FfmpegError*>(&error))
+        return rejects_media_input(ff->status) || (ff->container_open && ff->status == AVERROR(EINVAL));
+#else
+    (void)error;
+#endif
+    return false;
 }
 std::unique_ptr<VideoDecoder> open_fullscreen_video_fallback(std::shared_ptr<const ResourceStream> stream,
         VideoDecodeLimits limits, std::uint64_t position_us) {

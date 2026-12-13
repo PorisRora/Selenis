@@ -69,6 +69,33 @@ void report_failure(JNIEnv* env, const char* message) {
     auto exception = env->FindClass("java/lang/IllegalStateException");
     if (exception) env->ThrowNew(exception, message);
 }
+
+// Only used after the story commit. The Activity's render thread owns a
+// Looper. A host without an Android UI must still keep the saved slot and log.
+void show_partial_save_notice(JNIEnv* env, jobject activity) {
+    if (env->ExceptionCheck()) return;
+    const auto show = [&] {
+        const auto context = env->FindClass("android/content/Context");
+        if (!context || !env->IsInstanceOf(activity, context)) return;
+        const auto toast = env->FindClass("android/widget/Toast");
+        if (!toast) return;
+        const auto make = env->GetStaticMethodID(toast, "makeText",
+            "(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;");
+        if (!make) return;
+        const auto display = env->GetMethodID(toast, "show", "()V");
+        if (!display) return;
+        const auto message = env->NewStringUTF("剧情已保存，但全局进度或设置保存失败，请检查存储空间后重试。");
+        if (!message) return;
+        const auto notice = env->CallStaticObjectMethod(toast, make, activity, message, jint{1});
+        if (!env->ExceptionCheck() && notice) env->CallVoidMethod(notice, display);
+    };
+    show();
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        __android_log_write(ANDROID_LOG_WARN, log_tag, "could not display partial-save notice");
+    }
+    // All refs are local to this nativeFrame call.
+}
 class LocalFrame final {
 public:
     explicit LocalFrame(JNIEnv* env) : env_(env) {
@@ -188,6 +215,9 @@ private:
         } catch (const std::exception& error) {
             __android_log_print(ANDROID_LOG_ERROR, log_tag, "media mix failed %s", error.what());
             available_ = false;
+        } catch (...) {
+            __android_log_write(ANDROID_LOG_ERROR, log_tag, "media mix raised an unknown exception");
+            available_ = false;
         }
     }
 
@@ -275,6 +305,8 @@ class Player {
     RepeatProof repeat_;
     selenis::android_player::SubmittedWindow submitted_;
     Clock::time_point last_present_{};
+    Clock::time_point next_save_notice_{};
+    bool reported_diagnostic_loss_ = false;
     int surface_format_=-1;
 
 public:
@@ -297,7 +329,8 @@ public:
         options.host_drives_touch_clock = true;
         options.pc_touch_compat = touch_mode == TouchPolicy::on;
         if (touch_mode == TouchPolicy::automatic) {
-            const auto inspection = inspect_android_game(*game_.resources, game_.boot, game_.packs.size(), false);
+            const auto inspection = inspect_android_launch(*game_.resources, game_.boot, game_.packs.size(),
+                                                            game_.display, false);
             options.pc_touch_compat = inspection.can_launch && inspection.script_os_mode == "forced_windows";
         }
         options.screen_dimensions = ScreenDimensions{game_.display.width, game_.display.height};
@@ -377,6 +410,7 @@ public:
         if (window_) {
             try { renderer_->release_window(); }
             catch (const std::exception& error) { __android_log_write(ANDROID_LOG_ERROR, log_tag, error.what()); }
+            catch (...) { __android_log_write(ANDROID_LOG_ERROR, log_tag, "window release failed"); }
         }
     }
     void set_surface(Window window) {
@@ -436,7 +470,7 @@ public:
             << "   status " << runtime_->script_status();
         return out.str();
     }
-    bool frame(bool& exit_requested) {
+    bool frame(bool& exit_requested, bool& partial_save) {
         if (!window_) return false;
         if (reset_frame_ || redraw_pending_) return restore_gpu_frame();
         const auto began = Clock::now();
@@ -512,7 +546,18 @@ public:
         for (const auto& diagnostic : runtime_->diagnostics()) {
             __android_log_print(ANDROID_LOG_WARN, log_tag, "diagnostic %s: %s",
                                 diagnostic.code.c_str(), diagnostic.message.c_str());
+            if (diagnostic.code == "save_global_failed" && began >= next_save_notice_) {
+                next_save_notice_ = began + std::chrono::seconds(5);
+                partial_save = true;
+            }
         }
+        const auto lost = runtime_->dropped_diagnostics();
+        const auto lost_warnings = runtime_->dropped_warnings();
+        if ((lost || lost_warnings) && !reported_diagnostic_loss_) {
+            __android_log_print(ANDROID_LOG_WARN, log_tag,
+                "runtime reports dropped this frame: diagnostics=%zu warnings=%zu", lost, lost_warnings);
+        }
+        reported_diagnostic_loss_ = lost || lost_warnings;
         runtime_->clear_diagnostics();
         return did_swap;
     }
@@ -649,12 +694,21 @@ Player& player(jlong handle) {
 template<class Call> void checked(JNIEnv* env, Call call) {
     try { call(); }
     catch (const std::exception& error) { report_failure(env, error.what()); }
+    catch (...) { report_failure(env, "unexpected native player failure"); }
 }
 }
 
 #define SELENIS_METHOD(name) Java_com_tyranor_runtime_selenis_SelenisPlayerActivity_##name
 
 extern "C" JNIEXPORT jboolean JNICALL SELENIS_METHOD(nativeSetSericaPath)(JNIEnv* env, jclass cls, jbyteArray path) {
+    // Native callers get the same false result. Only report an unexpected
+    // exception, never a normal lease conflict or a private library path.
+    const auto rejected = [](const char* site) noexcept -> jboolean {
+        static std::atomic_flag warned = ATOMIC_FLAG_INIT;
+        if (!warned.test_and_set(std::memory_order_relaxed))
+            __android_log_write(ANDROID_LOG_WARN, log_tag, site);
+        return JNI_FALSE;
+    };
     try {
         // Route direct calls through SelenisPlayerActivity's managed loader state so both
         // SelenisHost.configureSericaPath() and nativeSetSericaPath() enforce identical active-session
@@ -665,7 +719,7 @@ extern "C" JNIEXPORT jboolean JNICALL SELENIS_METHOD(nativeSetSericaPath)(JNIEnv
                 const jint action = env->CallStaticIntMethod(cls, route, path);
                 if (env->ExceptionCheck()) {
                     env->ExceptionClear();
-                    return JNI_FALSE;
+                    return rejected("SERICA_PATH_CALLBACK");
                 }
                 if (action == 1) return JNI_TRUE;
                 if (action != 2) return JNI_FALSE;
@@ -682,7 +736,7 @@ extern "C" JNIEXPORT jboolean JNICALL SELENIS_METHOD(nativeSetSericaPath)(JNIEnv
                 if (env->ExceptionCheck()) env->ExceptionClear();
                 if (no_such_method) env->DeleteLocalRef(no_such_method);
                 env->DeleteLocalRef(pending);
-                if (!missing_callback) return JNI_FALSE;
+                if (!missing_callback) return rejected("SERICA_PATH_LOOKUP");
             }
         }
         // null resets to automatic discovery; empty byte[] explicitly disables; non-empty UTF-8 sets explicit absolute path.
@@ -694,7 +748,7 @@ extern "C" JNIEXPORT jboolean JNICALL SELENIS_METHOD(nativeSetSericaPath)(JNIEnv
         if (env->ExceptionCheck()) return JNI_FALSE;
         return selenis::configure_serica_library_path(value) ? JNI_TRUE : JNI_FALSE;
     } catch (...) {
-        return JNI_FALSE;
+        return rejected("SERICA_PATH_CONFIGURATION");
     }
 }
 
@@ -707,7 +761,8 @@ extern "C" JNIEXPORT jbyteArray JNICALL SELENIS_METHOD(nativeInspect)(JNIEnv* en
         if (env->ExceptionCheck()) return nullptr;
         try {
             const auto mount = open_packaged_game(fs::u8path(directory), "ANDROID", {}, documents);
-            return java_bytes(env, inspect_android_game(*mount.resources, mount.boot, mount.packs.size()).json());
+            return java_bytes(env, inspect_android_launch(*mount.resources, mount.boot, mount.packs.size(),
+                                                         mount.display).json());
         } catch (const std::exception& error) {
             GameInspection report;
             report.detail.clear();
@@ -717,6 +772,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL SELENIS_METHOD(nativeInspect)(JNIEnv* en
         }
     } catch (...) {
         if (env->ExceptionCheck()) return nullptr;
+        __android_log_write(ANDROID_LOG_WARN, log_tag, "inspection failed before a detailed verdict");
         // This literal remains usable after native allocation or mount failure.
         return java_bytes(env, R"({"schema_version":1,"can_launch":false,"status":"blocked_invalid_mount","framework":"unknown","script_os_mode":"none","entry":null,"pack_count":0,"has_emote":false,"languages":[],"tables":{"windows":[],"android":[],"other_platforms":[],"missing":[],"missing_required":[],"missing_languages":[]},"reason_code":"INVALID_MOUNT","detail":"Invalid game directory, document handles, archive or system.ini."})");
     }
@@ -753,7 +809,9 @@ extern "C" JNIEXPORT jboolean JNICALL SELENIS_METHOD(nativeFrame)(JNIEnv* env, j
     bool presented = false;
     checked(env, [&] {
         bool exit_requested = false;
-        presented = player(handle).frame(exit_requested);
+        bool partial_save = false;
+        presented = player(handle).frame(exit_requested, partial_save);
+        if (partial_save) show_partial_save_notice(env, view);
         if (exit_requested) {
             const auto type = env->GetObjectClass(view);
             if (!type) return;
@@ -795,6 +853,10 @@ extern "C" JNIEXPORT void JNICALL SELENIS_METHOD(nativeDialog)(JNIEnv* env, jobj
     });
 }
 extern "C" JNIEXPORT void JNICALL SELENIS_METHOD(nativeDestroy)(JNIEnv* env, jobject activity, jlong handle) {
-    if (handle) player(handle).sync_movie(env, activity, true);
-    delete reinterpret_cast<Player*>(handle);
+    if (!handle) return;
+    // Closing a platform overlay must not strand the native session or
+    // throw a secondary C++ failure through the render thread's teardown.
+    std::unique_ptr<Player> session(reinterpret_cast<Player*>(handle));
+    try { session->sync_movie(env, activity, true); }
+    catch (...) { __android_log_write(ANDROID_LOG_WARN, log_tag, "movie teardown failed"); }
 }

@@ -158,6 +158,7 @@ private:
     bool can_stage_publication_subset(const LayerEventRegistry* next, std::size_t available_metadata,
         std::size_t listener_bytes_per_bank = 64 * 1024) const noexcept;
     LayerEventRegistry stage_publication_subset(SceneNodeId target) const;
+    LayerEventRegistry stage_mode_subset(std::vector<const LayerEventHolder*> targets) const;
     bool bind_position_owner(SceneNodeId node,std::shared_ptr<LayerEventHolder> owner);
     // A bit certifies one exact placement ID and the same holder in both
     // rosters. A colliding or unrecorded block takes the ordinary lookup.

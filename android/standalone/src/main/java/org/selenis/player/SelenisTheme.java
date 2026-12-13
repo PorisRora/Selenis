@@ -473,7 +473,8 @@ final class SelenisTheme {
                     window.setAttributes(lp);
                     blurActive = true;
                 }
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException error) {
+                LauncherWarning.WINDOW_BLUR.report(error);
                 // Keep dim-only fallback on devices without blur compositor support.
             }
         }

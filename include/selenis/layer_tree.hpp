@@ -167,6 +167,15 @@ public:
 private:
     friend class Runtime;
     friend class PortableLayerTreeAccess;
+    // Valid for one event command. Keep its immutable directory alive so
+    // recording the same command for BOWS can consume the same ordered rows.
+    struct EventBranch {
+        std::shared_ptr<const EntryTable> table;
+        SceneNodeId parent = scene_root;
+        std::vector<const LayerTreeEntry*> order;
+    };
+    const std::vector<const LayerTreeEntry*>& event_descendants(
+        const LayerTreeEntry& root, EventBranch& branch) const;
     void advance_portable_revision() noexcept;
     void bind_placement(PlacementEdit& edit);
     bool owns_placement(const PlacementEdit& edit) const noexcept;

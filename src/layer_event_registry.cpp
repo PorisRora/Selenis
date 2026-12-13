@@ -289,7 +289,14 @@ static void reserve_one_event_entry(std::vector<Value>& entries,std::size_t maxi
     entries.reserve(event_entry_capacity(entries.size(), maximum));
 }
 void LayerEventRegistry::write(Entry& entry, LayerEventValue value) {
-    validate_value(value); const auto payload=budget(&entry,&value);
+    validate_value(value);
+    // Capturing previous_hit/drag state publishes a real new value and must
+    // still charge this holder's retained snapshots. When no listener changed,
+    // the global count proves the smaller live bank fits. A staged overlay can
+    // already differ from its live bank, so it always computes its own total.
+    const bool admitted = !staged_ && value.callbacks == read(entry)->callbacks
+        && published_listener_bytes.load(std::memory_order_relaxed) <= limits_.max_payload_bytes;
+    const auto payload = admitted ? std::size_t{} : budget(&entry, &value);
     if (revision_ == std::numeric_limits<std::uint64_t>::max()) throw std::length_error("registry revision exhausted");
     if (staged_) {
         auto next = std::make_shared<const LayerEventValue>(std::move(value));
@@ -513,6 +520,23 @@ LayerEventRegistry LayerEventRegistry::stage_publication_subset(SceneNodeId targ
     if (row != nodes_.end()) {
         const auto& holder = row->second.holder;
         selected.nodes_.emplace_back(target, Entry{holder, holder->read(), holder->revision(), false});
+    }
+    return selected;
+}
+LayerEventRegistry LayerEventRegistry::stage_mode_subset(std::vector<const LayerEventHolder*> targets) const {
+    // Group enable/disable only changes flags on existing holders. Keep all
+    // aliases of those holders in registry order. This preserves first-write
+    // order and conflicts even if the first ID lies outside the group.
+    LayerEventRegistry selected(limits_, binding_authority_);
+    selected.staged_ = true;
+    if (targets.empty()) return selected;
+    const std::less<const LayerEventHolder*> before;
+    std::sort(targets.begin(), targets.end(), before);
+    selected.nodes_.reserve(targets.size());
+    for (const auto& row : nodes_) {
+        const auto& holder = row.second.holder;
+        if (std::binary_search(targets.begin(), targets.end(), holder.get(), before))
+            selected.nodes_.emplace_back(row.first, Entry{holder, holder->read(), holder->revision(), false});
     }
     return selected;
 }
@@ -933,7 +957,7 @@ std::optional<OwnedLayerListener> LayerEventRegistry::copy_enabled_listener(Scen
 }
 bool LayerEventRegistry::producer_active(SceneNodeId node) const noexcept {
     const auto found = find_node(node); if (found == nodes_.end()) return false;
-    const auto value = read(found->second); const auto& state = value->state;
+    const auto& state = read(found->second)->state;
     if (state.draggable) return true;
     for (unsigned slot = 0; slot < 3; ++slot) if (state.enabled[slot] && state.callback_present[slot]) return true;
     return false;

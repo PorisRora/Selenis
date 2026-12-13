@@ -2,7 +2,6 @@
 #include "selenis/freetype_font.hpp"
 #include "selenis/font_state.hpp"
 #include "selenis/portable_font.hpp"
-#include "sha1.hpp"
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -13,6 +12,7 @@
 #include <utility>
 #include <vector>
 #if defined(SELENIS_FREETYPE) && SELENIS_FREETYPE
+#include "sha1.hpp"
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include FT_SYNTHESIS_H
@@ -21,6 +21,7 @@
 namespace selenis {
 namespace {
 using Error = FreeTypeFontErrorCode;
+#if defined(SELENIS_FREETYPE) && SELENIS_FREETYPE
 std::string font_sha1(std::string_view bytes) {
     std::uint32_t digest[5];
     std::uint64_t transforms;
@@ -55,6 +56,7 @@ std::string font_sha1(std::string_view bytes) {
             result[word * 8 + digit] = hex[(digest[word] >> (28 - 4 * digit)) & 0xF];
     return result;
 }
+#endif
 [[noreturn]] void fail(Error code, const char* message, int native_error = 0) {
     throw FreeTypeFontError(code, message, native_error);
 }

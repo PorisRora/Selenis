@@ -1523,16 +1523,36 @@ struct OwnedTextTimeline::Impl {
         return true;
     }
     enum class PreparedSceneUse { selection, display };
+    bool reusable_layout(const MessageCell& selected, std::uint64_t revision) const {
+        const auto& layout = selected.budget;
+        return revision && layout && std::fegetround() == FE_TONEAREST
+            && (!layout->properties || layout->properties == properties.get()) && !selected.read().outgoing;
+    }
+    bool matches_layout(const MessageBudget& layout, std::uint64_t revision) const {
+        return layout.selected_scene && layout.selected_scene->timeline.lock() == owner
+            && layout.selected_scene->glyph_revision == revision;
+    }
+    // Ready and a clock-only advance can read an already admitted page. The
+    // caller still checks the complete text budget. Do not publish a new
+    // selection receipt before Ready's caller-supplied admission succeeds.
+    std::shared_ptr<const Scene> rechecked_scene(const State& source) {
+        const auto& cell = source.messages().at(source.selected);
+        const auto revision = properties->glyph_revision();
+        if (reusable_layout(cell, revision) && matches_layout(*cell.budget, revision)) {
+            const auto& retained = cell.budget->selected_scene->graph;
+            retained->validate_retained_metadata();
+            return retained;
+        }
+        return prepared_scene(cell.read());
+    }
     std::shared_ptr<const Scene> prepared_selected_scene(const MessageCell& selected, bool reuse = false,
             PreparedSceneUse use = PreparedSceneUse::selection) {
         const bool selecting = use == PreparedSceneUse::selection;
         const auto version = properties->owned_value_version();
         const auto& layout = selected.budget;
         const auto glyph_revision = reuse ? properties->glyph_revision() : 0;
-        const bool can_reuse = glyph_revision && layout && std::fegetround() == FE_TONEAREST
-            && (!layout->properties || layout->properties == properties.get()) && !selected.read().outgoing;
-        if (can_reuse && layout->selected_scene && layout->selected_scene->timeline.lock() == owner
-            && layout->selected_scene->glyph_revision == glyph_revision) {
+        const bool can_reuse = reusable_layout(selected, glyph_revision);
+        if (can_reuse && matches_layout(*layout, glyph_revision)) {
             const auto& scene = layout->selected_scene->graph;
             // Flatten validates the live atlas budget during display.
             // A selection also needs synchronous admission before returning.
@@ -2027,7 +2047,7 @@ void OwnedTextTimeline::recheck_display_ready(const std::function<void(std::size
     Guard guard(impl_->busy,has_staged_update());
     if (!impl_->selected().prepared || !admit) throw std::logic_error("display admission requires a prepared selected message");
     const auto checked=statistics(*impl_->state,impl_->limits);
-    auto scene=impl_->prepared_scene(*impl_->state);
+    auto scene=impl_->rechecked_scene(*impl_->state);
     admit(checked.payload_bytes);
     impl_->scene.swap(scene);
 }
@@ -2435,7 +2455,7 @@ TextAdvanceResult OwnedTextTimeline::advance(std::uint64_t now) {
         // Only the clock changes. Keep external image/owner validation and
         // the selected private Scene preparation ahead of its publication.
         (void)statistics(*impl_->state,impl_->limits,nullptr,true);
-        auto scene=impl_->prepared_scene(*impl_->state);
+        auto scene=impl_->rechecked_scene(*impl_->state);
         impl_->revise_layout();
         impl_->state->clock=now;
         impl_->scene.swap(scene);

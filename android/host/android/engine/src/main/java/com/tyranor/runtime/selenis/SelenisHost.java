@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.net.Uri;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
@@ -50,6 +51,22 @@ public final class SelenisHost {
     /** Read-only kernel inspection for a SAF document tree URI. */
     public static GameInspection inspect(Context context, Uri tree, BooleanSupplier cancelled) {
         return SelenisPlayerActivity.inspectDocumentTree(context, tree, cancelled);
+    }
+
+    /** After explicit consent to copying stream-only PFS volumes, re-run the full kernel check. */
+    public static GameInspection prepareAndInspect(Context context, Uri tree, BooleanSupplier cancelled) {
+        return SelenisPlayerActivity.inspectDocumentTree(context, tree, cancelled, true);
+    }
+
+    /** Logical bytes of disposable resources. Call off the UI thread. */
+    public static long documentCacheBytes(Context context, Uri tree) throws IOException {
+        return SelenisPlayerActivity.documentCache(context, tree, false);
+    }
+
+    /** Clear this tree's mirrors after explicit confirmation, off the UI thread.
+     * Does not revoke the tree grant or touch saves. Inspect again before launch. */
+    public static long clearDocumentCache(Context context, Uri tree) throws IOException {
+        return SelenisPlayerActivity.documentCache(context, tree, true);
     }
 
     /** Build an Intent that launches SelenisPlayerActivity with the supplied LaunchConfig. */

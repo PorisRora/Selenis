@@ -6,7 +6,7 @@
 
 ## 1. 包含的 9 个 `arm64-v8a` 动态库与依赖顺序
 
-从 GitHub Release 下载 `selenis-v*-android-arm64-jniLibs.zip`，解压后包含 `jniLibs/arm64-v8a/` 下全部 9 个 **16 KiB 页对齐** `.so`、`java/` 下 6 个公开宿主 Java 源文件、`proguard/consumer-rules.pro`（R8 / ProGuard 保留规则）以及 `notices/` 下 38 份开源许可声明：
+从 GitHub Release 下载 `selenis-v*-android-arm64-jniLibs.zip`，解压后包含 `jniLibs/arm64-v8a/` 下全部 9 个 **16 KiB 页对齐** `.so`、`java/` 下的全部宿主 Java 源文件、`proguard/consumer-rules.pro`（R8 / ProGuard 保留规则）以及 `notices/` 下 38 份开源许可声明：
 
 | 加载顺序 | 库名（SONAME） | 类型 | 说明 |
 | :---: | :--- | :--- | :--- |
@@ -26,7 +26,7 @@
 
 ## 2. 推荐接入方式：使用 `SelenisHost` 公开门面（Java / Kotlin）
 
-1. 将本仓库 `android/host/android/engine/src/main/java/com/tyranor/runtime/selenis/` 下的 6 个 Java 源码文件纳入你的 Android 工程；
+1. 将本仓库 `android/host/android/engine/src/main/java/com/tyranor/runtime/selenis/` 下的全部 Java 源文件纳入你的 Android 工程（含包内诊断类 `HostWarning`）；
 2. 在 `AndroidManifest.xml` 中注册 `com.tyranor.runtime.selenis.SelenisPlayerActivity`，并**保持 `android:exported="false"`**（安全约束见第 5 节）；
 3. **Release 混淆 / R8 规则（必选）**：将 `android/host/android/engine/consumer-rules.pro`（亦随 `jniLibs.zip` 中的 `proguard/consumer-rules.pro` 提供）加入宿主的 `proguardFiles` / `consumerProguardFiles`，防止 R8 裁剪或改名 `presentDialog`、`onNativeExitRequested` 与 `FullscreenMovie.update` 等原生回调。
 
@@ -84,11 +84,22 @@ SelenisHost.configureLibraryPaths(overrides, new File(emoteDir, "libserica.so"))
 
 ```java
 // 若使用自定义 .so 目录，请务必在首次 inspect() 之前先调用 SelenisHost.configureLibraryDir(...)
+// 在后台线程执行。cancelled 是宿主维护的取消标志。
 GameInspection report = SelenisHost.inspect(context, safTreeUri, () -> cancelled);
+if (report.transportState == GameInspection.TransportState.LOCAL_VOLUMES_REQUIRED) {
+    // 向用户展示 report.detail，取得同意后再在后台调用
+    // report = SelenisHost.prepareAndInspect(context, safTreeUri, () -> cancelled);
+}
 if (report.canLaunch) {
-    // 可以启动；report.hasEmote 指示是否含 E-mote 演出
+    // 静态检查通过。report.hasEmote 指示是否检出 PSB 资源。
 }
 ```
+
+体检和启动使用同一个生效的 `system.ini` 配置节。遇到不支持的选项或无效配置时，`blocked_startup_configuration` 会指出问题字段。静态检查不会运行脚本，不能保证所有剧情可通关。
+
+能随机读取的 PFS 只传只读文件描述符。如果提供方只支持顺序读取，快速体检会返回 `LOCAL_VOLUMES_REQUIRED` 和 `canLaunch == false`。此时还没有完整的内核判定，不能据此认定缺卷、缺表或不含 E-mote。准备分卷时只在宿主私有目录创建副本，要求单卷不超过 4 GiB 并预留 16 MiB 可用空间。提供方未给出可靠长度或修改时间时，副本只在本次挂载期间有效，启动时需要重新读取。跳过体检直接启动也可能复制分卷，请提前告知用户磁盘开销。
+
+`SelenisHost.documentCacheBytes(context, tree)` 返回该授权目录的可清理资源字节数。用户确认后在后台调用 `SelenisHost.clearDocumentCache(context, tree)`，再重新体检。清理与同目录体检串行，当前进程有游戏或存档传输占用时抛出 `IOException`。多进程宿主需自行协调。清理只涉及私有的资源镜像与分卷缓存，保留原目录、授权和存档。
 
 ---
 
@@ -124,6 +135,14 @@ Android 进程不支持安全卸载或热替换已映射的同名原生库（SON
 3. **自动发现模式的回退顺序**（未调用显式设置，或调用 `nativeSetSericaPath(null)` 恢复后）：
    - ① 通过 `dladdr` 读取已加载 `libselenis_android.so` 所在目录，优先尝试同目录下的 `libserica.so`；
    - ② 若同目录文件不存在、无法打开或 ABI 不兼容（不兼容句柄会被 `dlclose` 释放），继续回退到默认链接器命名空间 `dlopen("libserica.so")`。
+
+### 与存档管理互斥
+
+同一进程中，播放器在准备挂载前为本局隔离目录申请独占访问，直到原生会话销毁后释放。自行管理隔离库存档的宿主应在后台线程以同一隔离目录调用 `SelenisPlayerActivity.reserveSaveTransfer(store)`，使用 Java 的 try-with-resources 将返回的 `StoreLease` 保持到读写和核验结束。目录按规范路径区分。其他进程和绕过 Activity 的外部写入方需另行协调。
+
+等待超时或线程被中断时，申请会抛出 `IOException`，调用方应取消操作并稍后重试。`awaitSessionClosed()` 只观察当前会话，超时或中断会抛出 `IllegalStateException`，返回后也不能阻止新的游戏启动。
+
+剧情槽与全局数据分开提交。剧情已落盘但全局数据保存失败时，C++ 的 `SlotPublishResult` 仍为 `committed` 且带有错误详情，`Runtime::diagnostics()` 会记录 `save_global_failed`。Android 宿主会记录警告并尝试显示短提示，不改变脚本的剧情槽提交结果。
 
 ### 导出 JNI 签名总表（共 14 个）
 

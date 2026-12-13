@@ -23,4 +23,11 @@ struct GameInspection {
 
 GameInspection inspect_android_game(const Resources& resources, std::string_view boot,
                                     std::size_t pack_count, bool probe_emote = true);
+
+struct SystemIniConfiguration;
+// Also check the configuration actually selected by the Android mount. The
+// archive-only probe above stays available to tools with no host profile.
+GameInspection inspect_android_launch(const Resources& resources, std::string_view boot,
+                                      std::size_t pack_count, const SystemIniConfiguration& configuration,
+                                      bool probe_emote = true);
 }

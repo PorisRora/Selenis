@@ -524,6 +524,10 @@ public:
 
 private:
     friend class Runtime;
+    // Snapshot IDs, never node pointers. Listeners can change both banks
+    // during input delivery. A later lookup must observe the new live state.
+    enum class SiblingOrder { ascending, descending };
+    std::vector<SceneNodeId> preorder_ids(SiblingOrder order) const;
     // Changes one pending placement. Finish its property/event edit only after
     // all fallible geometry preparation. General Scene ingress stays separate.
     struct PendingVisualFields {

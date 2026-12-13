@@ -178,27 +178,22 @@ struct LuaEmotePlayer::Impl : std::enable_shared_from_this<LuaEmotePlayer::Impl>
         }
         output = Output::interface; returned_player = std::move(value);
     }
-    template<class Return, class... Args, std::size_t... I>
-    static void apply(lua_State* state, Impl& impl, serica::EmotePlayer& player,
-                      Return (serica::EmotePlayer::*method)(Args...), std::index_sequence<I...>) {
-        std::tuple<Args...> arguments{read<Args>(state, static_cast<int>(I) + 2, impl)...};
-        if constexpr (std::is_void_v<Return>) (player.*method)(std::get<I>(arguments)...);
-        else impl.save((player.*method)(std::get<I>(arguments)...));
-    }
-    template<class Return, class... Args, std::size_t... I>
-    static void apply(lua_State* state, Impl& impl, serica::EmotePlayer& player,
-                      Return (serica::EmotePlayer::*method)(Args...) const, std::index_sequence<I...>) {
+    // Deduce argument types in the const/non-const overloads below, then
+    // parse arguments in Lua stack order exactly once. A nullary call reads none.
+    template<class Return, class... Args, class Method, std::size_t... I>
+    static void apply([[maybe_unused]] lua_State* state, Impl& impl, serica::EmotePlayer& player,
+                      Method method, std::index_sequence<I...>) {
         std::tuple<Args...> arguments{read<Args>(state, static_cast<int>(I) + 2, impl)...};
         if constexpr (std::is_void_v<Return>) (player.*method)(std::get<I>(arguments)...);
         else impl.save((player.*method)(std::get<I>(arguments)...));
     }
     template<class Return, class... Args>
     static void call(lua_State* state, Impl& impl, serica::EmotePlayer& player, Return (serica::EmotePlayer::*method)(Args...)) {
-        apply(state, impl, player, method, std::index_sequence_for<Args...>{});
+        apply<Return, Args...>(state, impl, player, method, std::index_sequence_for<Args...>{});
     }
     template<class Return, class... Args>
     static void call(lua_State* state, Impl& impl, serica::EmotePlayer& player, Return (serica::EmotePlayer::*method)(Args...) const) {
-        apply(state, impl, player, method, std::index_sequence_for<Args...>{});
+        apply<Return, Args...>(state, impl, player, method, std::index_sequence_for<Args...>{});
     }
     template<auto Method> static void prepare(lua_State* state, Impl& impl, serica::EmotePlayer& player) {
         call(state, impl, player, Method);

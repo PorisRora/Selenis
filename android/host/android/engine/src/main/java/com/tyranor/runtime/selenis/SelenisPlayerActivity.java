@@ -121,7 +121,8 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
     private static final long SESSION_WAIT_TIMEOUT_MS = 2500L;
     private static final ConcurrentHashMap<String, Object> INSPECT_LOCKS = new ConcurrentHashMap<>();
     private static final Object SESSION_MONITOR = new Object();
-    private static int activeNativeSessions;
+    private static final Set<File> PLAYING_STORES = new HashSet<>();
+    private static final Set<File> TRANSFERRING_STORES = new HashSet<>();
     private static volatile boolean nativeInspectMissing;
     private static final NativeLoaderState NATIVE_STATE = new NativeLoaderState(
             new NativeLibraryLoader() {
@@ -138,9 +139,11 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
     private Choreographer choreographer;
     private long player;
     private final AtomicReference<NativeLoaderState.LaunchReservation> launchReservation = new AtomicReference<>();
-    private boolean sessionTracked;
+    private StoreLease sessionLease;
     private boolean visible;
     private boolean surfaceReady;
+    private volatile boolean sessionPublished;
+    private volatile SurfaceRequest surfaceRequest;
     private boolean running;
     private int backAction = BACK_ACTION_GAME_KEY;
     private boolean reducedEffects;
@@ -151,27 +154,83 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
     private volatile boolean closing;
     private final Choreographer.FrameCallback draw = time -> drawFrame();
 
-    /** Wait until any active or closing native player session has released its IsolatedFileStore lease. */
+    // SurfaceHolder may reuse the same Surface object after destruction.
+    // Each creation has its own claim, independent of object identity.
+    static final class SurfaceRequest {
+        final Surface surface;
+        private final AtomicBoolean pending = new AtomicBoolean(true);
+        SurfaceRequest(Surface surface) { this.surface = surface; }
+        boolean claim() { return pending.getAndSet(false); }
+    }
+
+    /** Observation only. Use reserveSaveTransfer for file operations that must exclude new launches. */
     public static void awaitSessionClosed() {
-        awaitSessionClosed(SESSION_WAIT_TIMEOUT_MS);
+        if (!awaitSessionClosed(SESSION_WAIT_TIMEOUT_MS))
+            throw new IllegalStateException("上次游戏还未关闭，请稍后重试");
     }
 
     static boolean awaitSessionClosed(long timeoutMs) {
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(0L, timeoutMs));
         synchronized (SESSION_MONITOR) {
-            while (activeNativeSessions > 0) {
-                long remainingNs = deadline - System.nanoTime();
-                if (remainingNs <= 0L) return false;
-                long waitMs = remainingNs / 1_000_000L;
-                int waitNanos = (int) (remainingNs % 1_000_000L);
-                try {
-                    SESSION_MONITOR.wait(waitMs, waitNanos);
-                } catch (InterruptedException ignored) {
-                    Thread.currentThread().interrupt();
-                    return activeNativeSessions == 0;
-                }
+            return waitForStores(PLAYING_STORES::isEmpty, timeoutMs);
+        }
+    }
+
+    private static boolean waitForStores(BooleanSupplier ready, long timeoutMs) {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(0L, timeoutMs));
+        while (!ready.getAsBoolean()) {
+            long remainingNs = deadline - System.nanoTime();
+            if (remainingNs <= 0L) return false;
+            try {
+                TimeUnit.NANOSECONDS.timedWait(SESSION_MONITOR, remainingNs);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                return false;
             }
-            return true;
+        }
+        return !Thread.currentThread().isInterrupted();
+    }
+
+    /** Process-local exclusion between managed games and manual backup or import. */
+    public static final class StoreLease implements AutoCloseable {
+        private final File directory;
+        private final Set<File> owners;
+        private boolean released;
+
+        private StoreLease(File directory, Set<File> owners) {
+            this.directory = directory;
+            this.owners = owners;
+        }
+
+        public File directory() { return directory; }
+
+        @Override public void close() {
+            synchronized (SESSION_MONITOR) {
+                if (released) return;
+                released = true;
+                owners.remove(directory);
+                SESSION_MONITOR.notifyAll();
+            }
+        }
+    }
+
+    public static StoreLease reserveSaveTransfer(File store) throws IOException {
+        return reserveStore(store, false, () -> false, SESSION_WAIT_TIMEOUT_MS);
+    }
+
+    static StoreLease reserveStore(File store, boolean playing, BooleanSupplier cancelled, long timeoutMs)
+            throws IOException {
+        File directory = store.getCanonicalFile();
+        synchronized (SESSION_MONITOR) {
+            boolean available = waitForStores(() -> cancelled.getAsBoolean()
+                    || (!PLAYING_STORES.contains(directory) && !TRANSFERRING_STORES.contains(directory)),
+                    timeoutMs);
+            if (!available || cancelled.getAsBoolean()) {
+                throw new IOException("存档库正在使用或操作已取消，请稍后重试");
+            }
+            Set<File> owners = playing ? PLAYING_STORES : TRANSFERRING_STORES;
+            StoreLease lease = new StoreLease(directory, owners);
+            owners.add(directory);
+            return lease;
         }
     }
 
@@ -188,7 +247,8 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
         if (file == null) return null;
         try {
             return file.getCanonicalFile();
-        } catch (IOException ignored) {
+        } catch (IOException error) {
+            HostWarning.PATH_NORMALIZATION.report(error);
             return file.getAbsoluteFile();
         }
     }
@@ -471,7 +531,8 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
             nativeApplyThread = Thread.currentThread();
             try {
                 return sericaBridge.setSericaPath(payload);
-            } catch (UnsatisfiedLinkError ignored) {
+            } catch (UnsatisfiedLinkError error) {
+                HostWarning.SERICA_BRIDGE.report(error);
                 return false;
             } finally {
                 nativeApplyThread = previous;
@@ -782,6 +843,12 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
      * are mirrored), closes all descriptors immediately, and returns the kernel verdict verbatim.
      */
     public static GameInspection inspectDocumentTree(Context context, Uri tree, BooleanSupplier cancelled) {
+        return inspectDocumentTree(context, tree, cancelled, false);
+    }
+
+    /** Only request volume preparation after explaining the local storage cost. */
+    public static GameInspection inspectDocumentTree(Context context, Uri tree, BooleanSupplier cancelled,
+                                                      boolean prepareVolumes) {
         if (context == null || tree == null) {
             return GameInspection.hostIoError("未指定游戏目录");
         }
@@ -822,10 +889,12 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
             if (nativeInspectMissing) {
                 return GameInspection.unavailable("当前 libselenis_android.so 尚未导出 nativeInspect 接口");
             }
-            try (GameDocuments mount = GameDocuments.forInspect(context, tree, guard)) {
+            try (GameDocuments mount = GameDocuments.forInspect(context, tree, guard, prepareVolumes)) {
                 if (guard.getAsBoolean()) {
                     return GameInspection.hostIoError("校验已取消");
                 }
+                GameInspection incomplete = mount.pendingInspection();
+                if (incomplete != null) return incomplete;
                 byte[] gameArg = inspectGameArgument(mount);
                 byte[][] namesArg = mount.names.toArray(new byte[0][]);
                 int[] fdsArg = mount.descriptors();
@@ -846,11 +915,23 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
         return (mount != null && mount.hasLooseFiles()) ? bytes(mount.directory.getPath()) : null;
     }
 
+    static long documentCache(Context context, Uri tree, boolean remove) throws IOException {
+        if (context == null || tree == null) throw new IOException("未指定游戏目录");
+        String key = GameDocuments.id(tree.toString());
+        File store = new File(new File(context.getFilesDir(), "selenis"), key);
+        synchronized (INSPECT_LOCKS.computeIfAbsent(key, k -> new Object())) {
+            StoreLease lease = reserveStore(store, false, () -> false, 0);
+            try { return GameDocuments.resourceCache(context, key, remove); }
+            finally { lease.close(); }
+        }
+    }
+
     private boolean isActivityExported() {
         try {
             ActivityInfo info = getPackageManager().getActivityInfo(getComponentName(), 0);
             return info != null && info.exported;
-        } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
+        } catch (PackageManager.NameNotFoundException | RuntimeException error) {
+            HostWarning.ACTIVITY_INFO.report(error);
             return true;
         }
     }
@@ -914,20 +995,22 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
             render = new Handler(thread.getLooper());
             view.getHolder().addCallback(this);
             enqueue(() -> {
-                boolean created = false;
                 try {
                     choreographer = Choreographer.getInstance();
+                    sessionLease = reserveStore(store, true, () -> closing, SESSION_WAIT_TIMEOUT_MS);
                     if (uri == null) {
-                        createPlayerSession(reservation, bytes(game.getPath()), bytes(store.getCanonicalPath()), null, null);
+                        createPlayerSession(reservation, bytes(game.getPath()), bytes(sessionLease.directory().getPath()), null, null);
                     } else {
                         try (GameDocuments mount = new GameDocuments(this, Uri.parse(uri), () -> closing)) {
-                            createPlayerSession(reservation, bytes(mount.directory.getPath()), bytes(store.getCanonicalPath()),
+                            createPlayerSession(reservation, bytes(mount.directory.getPath()), bytes(sessionLease.directory().getPath()),
                                     mount.names.toArray(new byte[0][]), mount.descriptors());
                         }
                     }
-                    created = player != 0;
                 } finally {
-                    if (!created) releaseLaunchReservation();
+                    if (player == 0) {
+                        releaseSessionSlot();
+                        releaseLaunchReservation();
+                    }
                 }
             });
         } catch (RuntimeException | IOException | LinkageError error) {
@@ -940,36 +1023,9 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
         }
     }
 
-    private boolean acquireSessionSlot() {
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(SESSION_WAIT_TIMEOUT_MS);
-        synchronized (SESSION_MONITOR) {
-            while (activeNativeSessions > 0 && !closing) {
-                long remainingNs = deadline - System.nanoTime();
-                if (remainingNs <= 0L) break;
-                long waitMs = remainingNs / 1_000_000L;
-                int waitNanos = (int) (remainingNs % 1_000_000L);
-                try {
-                    SESSION_MONITOR.wait(waitMs, waitNanos);
-                } catch (InterruptedException ignored) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
-            }
-            if (closing) return false;
-            activeNativeSessions++;
-            sessionTracked = true;
-            return true;
-        }
-    }
-
     private void releaseSessionSlot() {
-        synchronized (SESSION_MONITOR) {
-            if (sessionTracked) {
-                sessionTracked = false;
-                if (activeNativeSessions > 0) activeNativeSessions--;
-                SESSION_MONITOR.notifyAll();
-            }
-        }
+        if (sessionLease != null) sessionLease.close();
+        sessionLease = null;
     }
 
     private void releaseLaunchReservation() {
@@ -980,27 +1036,16 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
     private void createPlayerSession(NativeLoaderState.LaunchReservation reservation,
                                      byte[] gameArg, byte[] storeArg,
                                      byte[][] namesArg, int[] fdsArg) {
-        if (!acquireSessionSlot()) {
-            releaseLaunchReservation();
-            return;
-        }
-        boolean kept = false;
-        try {
-            NATIVE_STATE.verifySessionSericaBeforeCreate(reservation);
-            long handle = nativeCreate(gameArg, storeArg, reservation.allowSerica, namesArg, fdsArg);
-            if (closing) {
-                if (handle != 0) {
-                    try { nativeDestroy(handle); } catch (RuntimeException ignored) {}
-                }
-            } else if (handle != 0) {
-                player = handle;
-                kept = true;
-            }
-        } finally {
-            if (!kept) {
-                releaseSessionSlot();
-                releaseLaunchReservation();
-            }
+        if (closing) return;
+        NATIVE_STATE.verifySessionSericaBeforeCreate(reservation);
+        long handle = nativeCreate(gameArg, storeArg, reservation.allowSerica, namesArg, fdsArg);
+        if (closing && handle != 0) {
+            nativeDestroy(handle);
+        } else {
+            player = handle;
+            sessionPublished = handle != 0;
+            // A holder callback may have run before the create task.
+            attachSurface(surfaceRequest);
         }
     }
 
@@ -1132,8 +1177,7 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
 
     @Override protected void onPause() {
         if (isFinishing()) {
-            // Release the native player & IsolatedFileStore lease before the caller resumes,
-            // preventing rapid-relaunch or immediate save-management EAGAIN races.
+            // The store stays reserved until the owner actually finishes teardown.
             teardownPlayerSession(false);
         } else {
             enqueue(() -> {
@@ -1211,7 +1255,7 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
             loadingPulse = null;
         }
         if (overlay != null) {
-            try { overlay.dismiss(); } catch (RuntimeException ignored) {}
+            dismissOverlay();
             overlay = null;
         }
         Handler owner = render;
@@ -1228,22 +1272,26 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
                     player = 0;
                     if (dead != 0) nativeDestroy(dead);
                 } finally {
+                    sessionPublished = false;
                     releaseSessionSlot();
                     releaseLaunchReservation();
                     if (quitWorker && worker != null) worker.quitSafely();
                     released.countDown();
                 }
             });
-            if (posted) {
-                try {
-                    released.await(1500L, TimeUnit.MILLISECONDS);
-                } catch (InterruptedException ignored) {
-                    Thread.currentThread().interrupt();
-                }
-            } else {
+            if (!posted) {
                 releaseSessionSlot();
                 releaseLaunchReservation();
                 if (quitWorker && worker != null) worker.quitSafely();
+            } else if (sessionPublished) {
+                // Do not wait on a provider still preparing a game with no
+                // published player. Its queued finally still owns both leases.
+                try {
+                    if (!released.await(1500L, TimeUnit.MILLISECONDS))
+                        HostWarning.RELEASE_DELAYED.report(null);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
             }
         } else {
             releaseSessionSlot();
@@ -1252,19 +1300,29 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
     }
 
     @Override public void surfaceCreated(SurfaceHolder holder) {
-        Surface surface = holder.getSurface();
-        enqueue(() -> {
-            if (player == 0 || !surface.isValid()) return;
-            nativeSurface(player, surface);
-            surfaceReady = true;
-            schedule();
-        });
+        SurfaceRequest request = new SurfaceRequest(holder.getSurface());
+        surfaceRequest = request;
+        enqueue(() -> attachSurface(request));
+    }
+
+    private void attachSurface(SurfaceRequest request) {
+        // Render thread only. Do not even query a Surface after its generation
+        // was cancelled, including when the same Java object is reused.
+        if (closing || player == 0 || request == null || !request.claim()) return;
+        if (!request.surface.isValid()) return;
+        nativeSurface(player, request.surface);
+        surfaceReady = true;
+        schedule();
     }
 
     @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {}
 
     @Override public void surfaceDestroyed(SurfaceHolder holder) {
-        if (render == null) return;
+        SurfaceRequest request = surfaceRequest;
+        surfaceRequest = null;
+        // If the UI wins the claim, no renderer has touched this generation
+        // and the queued attach will do nothing, even behind a slow SAF read.
+        if (request == null || request.claim() || render == null) return;
         // SurfaceHolder requires rendering to stop before this callback returns.
         // The renderer never waits on UI, including when presenting a dialog.
         java.util.concurrent.CountDownLatch detached = new java.util.concurrent.CountDownLatch(1);
@@ -1353,7 +1411,8 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
             running = false;
             touchTracker.cancelAll();
             if (player != 0) {
-                try { nativeForeground(player, false); } catch (RuntimeException ignored) {}
+                try { nativeForeground(player, false); }
+                catch (RuntimeException secondary) { HostWarning.PAUSE_AFTER_FRAME_FAILURE.report(secondary); }
             }
             showFailure(error);
         }
@@ -1446,13 +1505,18 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
         return true;
     }
 
+    private void dismissOverlay() {
+        try { overlay.dismiss(); }
+        catch (RuntimeException error) { HostWarning.DIALOG_DISMISS.report(error); }
+    }
+
     @SuppressWarnings("unused") // Called on the render thread by JNI.
     private void presentDialog(long token, byte[] title, byte[] text, boolean cancel,
                                boolean hasInput, int limit) {
         runOnUiThread(() -> {
             if (closing || isFinishing() || isDestroyed()) return;
             if (overlay != null) {
-                try { overlay.dismiss(); } catch (RuntimeException ignored) {}
+                dismissOverlay();
             }
             AtomicBoolean settled = new AtomicBoolean(false);
             String titleStr = decode(title);
@@ -1502,7 +1566,7 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
         runOnUiThread(() -> {
             if (closing || isFinishing() || isDestroyed()) return;
             if (overlay != null) {
-                try { overlay.dismiss(); } catch (RuntimeException ignored) {}
+                dismissOverlay();
             }
             String msg = error.getMessage();
             if (msg == null || msg.isEmpty()) msg = error.getClass().getSimpleName();
@@ -1574,7 +1638,8 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
                         lp.setBlurBehindRadius(dp(22));
                         window.setAttributes(lp);
                     }
-                } catch (RuntimeException ignored) {
+                } catch (RuntimeException error) {
+                    HostWarning.WINDOW_BLUR.report(error);
                 }
             }
         }
@@ -1945,7 +2010,8 @@ public final class SelenisPlayerActivity extends Activity implements SurfaceHold
                 try {
                     activity.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
                             (android.window.OnBackInvokedCallback) handle);
-                } catch (RuntimeException ignored) {
+                } catch (RuntimeException error) {
+                    HostWarning.BACK_CALLBACK.report(error);
                 }
             }
         }

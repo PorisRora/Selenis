@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "capture_sampling.hpp"
+#include "startup_validation.hpp"
+#include "message_envelope_refresh.hpp"
 #include "decimal_chars.hpp"
 #include "video_resource_decoder.hpp"
 #include "selenis/command_policy.hpp"
@@ -751,9 +753,6 @@ struct Runtime::Impl {
     };
     std::vector<LayerTweenRecovery> layer_tween_continuations;
     bool draining_layer_continuations = false;
-    AnimeCommands anime;
-    using AnimeImages = std::map<SceneNodeId, std::map<std::uint32_t, SurfaceCache::Image>>;
-    AnimeImages anime_images;
     struct AnimationPhasePublication {
         std::shared_ptr<LayerAnimationState> owner;
         LayerAnimationEdit edit;
@@ -767,17 +766,36 @@ struct Runtime::Impl {
     std::optional<AnimationAppendAdmission> animation_append_admission;
     mutable std::vector<LayerAnimationEdit> retired_animation_edits;
 
+    static bool has_bound_animation(const ActualLayerBinding& binding) {
+        bool found=false;
+        const auto inspect=[&](const LayerPropertyView& value) {
+            if (value.valid() && value.animation_state()) found=true;
+        };
+        binding.inspect_selected_property(false,inspect);
+        binding.inspect_selected_property(true,inspect);
+        return found;
+    }
     bool has_bound_animation(SceneNodeId id) const {
         const auto bound=layer_property_banks.find(id);
-        if (bound==layer_property_banks.end()) return false;
-        for (const auto& view : {bound->second.current(),bound->second.next_readonly()})
-            if (view.valid() && view.animation_state()) return true;
-        return false;
+        return bound!=layer_property_banks.end() && has_bound_animation(bound->second);
     }
     bool has_bound_animations() const {
         for (const auto& bound : layer_property_banks)
-            if (has_bound_animation(bound.first)) return true;
+            if (has_bound_animation(bound.second)) return true;
         return false;
+    }
+    // The caller is already walking the live property map. Check the same
+    // bank and generation as ordinary_property_view without another tree
+    // lookup. Only the actual animation can escape this inspection.
+    std::shared_ptr<LayerAnimationState> bound_animation(const ActualLayerBinding& binding,bool next) const {
+        std::shared_ptr<LayerAnimationState> result;
+        binding.inspect_selected_property(next && buffered_layers(),[&](const LayerPropertyView& view) {
+            if (!view.valid()) throw std::logic_error("selected property is unavailable after failed copying");
+            if (!layer_property_owners->owns(view))
+                throw std::logic_error("property belongs to a retired Runtime generation");
+            result=view.animation_state();
+        });
+        return result;
     }
     std::shared_ptr<LayerAnimationState> selected_animation_state(SceneNodeId id,bool next) const {
         // Read the same live bank authority as held property getters. Missing,
@@ -789,22 +807,20 @@ struct Runtime::Impl {
     void append_animation_phase(AnimationPhaseBatch& staged,const Scene& scene,
             const LayerInteractionStates& states,bool next,
             std::uint32_t common_now,LayerAnimationPhase phase) const {
-        for (const auto& binding : layer_property_banks) {
+        visit_bound_scene_nodes(scene, layer_property_banks, [&](const auto& binding, const SceneNode&) {
             const auto id=binding.first;
-            if (!scene.contains(id)) continue;
-            const auto property=ordinary_property_view(id,next);
-            const auto owner=property.animation_state();
-            if (!owner) continue;
+            const auto owner=bound_animation(binding.second,next);
+            if (!owner) return;
             if (phase!=LayerAnimationPhase::update_query
-                && !layer_call_alpha(scene,states,id,phase==LayerAnimationPhase::display)) continue;
-            if (std::any_of(staged.begin(),staged.end(),[&](const auto& item){return item.owner==owner;})) continue;
-            if (phase==LayerAnimationPhase::update_query && (owner->read()->dirty&4U)) continue;
+                && !layer_call_alpha(scene,states,id,phase==LayerAnimationPhase::display)) return;
+            if (std::any_of(staged.begin(),staged.end(),[&](const auto& item){return item.owner==owner;})) return;
+            if (phase==LayerAnimationPhase::update_query && (owner->read()->dirty&4U)) return;
             if (staged.size()>=AnimeLimits{}.max_animations)
                 throw std::length_error("selected Animation phase exceeds the project owner limit");
             staged.push_back({owner,owner->prepare_phase(common_now,phase)});
             if (staged.capacity()>AnimeLimits{}.max_animations)
                 throw std::length_error("Animation phase actual capacity exceeded its owner limit");
-        }
+        });
     }
     void check_animation_metadata_budget(const AnimationPhaseBatch& staged) const {
         const auto wrappers=retired_animation_edits.capacity()*sizeof(LayerAnimationEdit)
@@ -839,12 +855,10 @@ struct Runtime::Impl {
     }
     void append_animation_attachments(SceneAttachments& attachments,const Scene& scene,
             bool next,const AnimationPhaseBatch* staged=nullptr) const {
-        for (const auto& binding : layer_property_banks) {
+        visit_bound_scene_nodes(scene, layer_property_banks, [&](const auto& binding, const SceneNode&) {
             const auto id=binding.first;
-            if (!scene.contains(id)) continue;
-            const auto property=ordinary_property_view(id,next);
-            const auto owner=property.animation_state();
-            if (!owner || !native_layer_visible(id,&scene)) continue;
+            const auto owner=bound_animation(binding.second,next);
+            if (!owner || !native_layer_visible(id,&scene)) return;
             auto selected=owner->read();
             if (staged) for (const auto& value : *staged)
                 if (value.owner==owner) { selected=value.edit.candidate();break; }
@@ -852,7 +866,7 @@ struct Runtime::Impl {
             // This projection enters Scene's normal incoming context. It does
             // not flatten a frame early or synthesize a GetCache/GetSurface.
             attachments[id].push_back(layer_animation_frame_attachment(*selected,layer_scene_policy,false));
-        }
+        });
     }
     std::uint32_t query_animation_update(SceneNodeId id,bool next,std::uint32_t common_now) const {
         auto owner=selected_animation_state(id,next);
@@ -873,17 +887,11 @@ struct Runtime::Impl {
         // Node IDs are creation identities, not membership order. Retain the
         // selected Scene's actual sibling order and visit each child before its
         // descendants; querying never forks, samples sources or unions banks.
-        auto roots = scene.children();
-        std::vector<SceneNodeId> pending(roots.rbegin(), roots.rend());
-        while (!pending.empty()) {
-            const auto id = pending.back(); pending.pop_back();
+        for (const auto id : scene.preorder_ids(Scene::SiblingOrder::ascending)) {
             const auto binding = layer_property_banks.find(id);
             if (binding != layer_property_banks.end()) {
-                const auto selected = ordinary_property_view(id, next);
-                if (selected.animation_state() && query_animation_update(id, next, common_now)) return 1;
+                if (bound_animation(binding->second, next) && query_animation_update(id, next, common_now)) return 1;
             }
-            const auto children = scene.children(id);
-            pending.insert(pending.end(), children.rbegin(), children.rend());
         }
         return 0;
     }
@@ -896,8 +904,11 @@ struct Runtime::Impl {
             if (std::any_of(held.begin(),held.end(),[&](const auto& view){return view.animation_state()==value.owner;})) continue;
             LayerPropertyView selected;
             for (const auto& binding : layer_property_banks) {
-                for (const auto& view : {binding.second.current(),binding.second.next_readonly()})
-                    if (view.valid() && view.animation_state()==value.owner) { selected=view;break; }
+                const auto select = [&](const LayerPropertyView& view) {
+                    if (view.valid() && view.animation_state() == value.owner) selected = view;
+                };
+                binding.second.inspect_selected_property(false, select);
+                if (!selected.valid()) binding.second.inspect_selected_property(true, select);
                 if (selected.valid()) break;
             }
             if (!selected.valid()) throw std::logic_error("displayed Animation has no actual selected property lease");
@@ -906,10 +917,9 @@ struct Runtime::Impl {
             held.push_back(std::move(selected));
             if (held.capacity()>maximum) throw std::length_error("Animation used-update capacity exceeded");
         }
-        const auto metadata=layer_property_owners->stats().total_metadata_bytes;
         const auto wrappers=(held.capacity()+displayed_animation_properties.capacity())*sizeof(LayerPropertyView);
-        if (metadata>LayerPropertyOwnerLimits{}.max_metadata_bytes
-            || wrappers>LayerPropertyOwnerLimits{}.max_metadata_bytes-metadata)
+        constexpr auto maximum=LayerPropertyOwnerLimits{}.max_metadata_bytes;
+        if (wrappers>maximum || !layer_property_owners->metadata_within_budget(maximum-wrappers))
             throw std::length_error("Animation used-update leases exceed the shared metadata peak");
         return held;
     }
@@ -1259,17 +1269,19 @@ struct Runtime::Impl {
         }
     }
     void merge_bows_stage_command(const ScriptTag& block,
-                                  std::initializer_list<std::string_view> filter_keys) {
+                                  std::initializer_list<const char*> filter_keys,
+                                  const std::string* descendant = nullptr) {
         const auto id = block.parameters.find("id");
         if (id == block.parameters.end() || id->second.empty()) return;
-        ensure_bows_stage_ancestors(id->second);
-        auto& blocks = bows_stage_layers[id->second];
+        const auto& path = descendant ? *descendant : id->second;
+        ensure_bows_stage_ancestors(path);
+        auto& blocks = bows_stage_layers[path];
         for (auto it = blocks.rbegin(); it != blocks.rend(); ++it) {
             if (it->name != block.name) continue;
             bool matches = true;
             for (const auto key : filter_keys) {
-                const auto incoming = block.parameters.find(std::string(key));
-                const auto existing = it->parameters.find(std::string(key));
+                const auto incoming = block.parameters.find(key);
+                const auto existing = it->parameters.find(key);
                 if (incoming == block.parameters.end() || existing == it->parameters.end()
                     || incoming->second != existing->second) {
                     matches = false;
@@ -1277,13 +1289,20 @@ struct Runtime::Impl {
                 }
             }
             if (!matches) continue;
-            for (const auto& [key, value] : block.parameters) it->parameters[key] = value;
+            for (const auto& [key, value] : block.parameters)
+                it->parameters[key] = descendant && key == "id" ? *descendant : value;
             return;
         }
-        blocks.push_back(block);
+        if (descendant) {
+            auto child = block;
+            child.parameters.at("id") = *descendant;
+            blocks.push_back(std::move(child));
+        } else {
+            blocks.push_back(block);
+        }
     }
     void purge_bows_stage_command(const std::string& id, std::string_view command,
-                                  const std::map<std::string, std::string>& filter) {
+                                  std::initializer_list<std::pair<const char*, std::string_view>> filter) {
         const auto bucket = bows_stage_layers.find(id);
         if (bucket == bows_stage_layers.end()) return;
         auto& blocks = bucket->second;
@@ -1296,7 +1315,7 @@ struct Runtime::Impl {
             return true;
         }), blocks.end());
     }
-    void record_bows_stage_command(const ScriptTag& tag) {
+    void record_bows_stage_command(const ScriptTag& tag, LayerTree::EventBranch* branch = nullptr) {
         if (replaying_bows_stage) return;
         const auto id_it = tag.parameters.find("id");
         if (id_it == tag.parameters.end() || id_it->second.empty()) return;
@@ -1337,38 +1356,27 @@ struct Runtime::Impl {
             const auto type = tag.parameters.find("type"), mode = tag.parameters.find("mode");
             if (!target || type == tag.parameters.end() || mode == tag.parameters.end()
                 || !parse_layer_event_type(type->second) || !parse_layer_event_mode(mode->second)) return;
-            const std::map<std::string, std::string> type_filter{{"type", type->second}};
-            if (mode->second == "init") {
-                purge_bows_stage_command(id, "lyevent", type_filter);
-                ensure_bows_stage_ancestors(id);
-                bows_stage_layers[id].push_back(tag);
+            // Filter views are borrowed only for this command. The persistent
+            // BOWS record still owns its complete tag, including the exact
+            // spelling of a descendant ID.
+            if (mode->second == "init" || mode->second == "reset") {
+                purge_bows_stage_command(id, "lyevent", {{"type", type->second}});
+                if (mode->second == "init") {
+                    ensure_bows_stage_ancestors(id);
+                    bows_stage_layers[id].push_back(tag);
+                }
                 return;
             }
-            if (mode->second == "reset") {
-                purge_bows_stage_command(id, "lyevent", type_filter);
-                return;
-            }
-            const std::map<std::string, std::string> disable_filter{
-                {"mode", "disable"}, {"type", type->second}};
             const bool enable = mode->second == "enable";
             const auto apply = [&](const std::string& key) {
-                if (enable) purge_bows_stage_command(key, "lyevent", disable_filter);
-                else {
-                    auto block = tag;
-                    block.parameters["id"] = key;
-                    merge_bows_stage_command(block, {"mode", "type"});
-                }
+                if (enable) purge_bows_stage_command(key, "lyevent", {{"mode", "disable"}, {"type", type->second}});
+                else merge_bows_stage_command(tag, {"mode", "type"}, key == id ? nullptr : &key);
             };
             apply(id);
-            auto pending = layers.children(target->id);
-            while (!pending.empty()) {
-                auto child = std::move(pending.back());
-                pending.pop_back();
-                apply(id + child.name.substr(target->name.size()));
-                if (child.kind == LayerTreeKind::group) {
-                    auto descendants = layers.children(child.id);
-                    pending.insert(pending.end(), descendants.begin(), descendants.end());
-                }
+            if (target->kind == LayerTreeKind::group) {
+                LayerTree::EventBranch local;
+                for (const auto* child : layers.event_descendants(*target, branch ? *branch : local))
+                    apply(id + child->name.substr(target->name.size()));
             }
             return;
         }
@@ -1416,6 +1424,7 @@ struct Runtime::Impl {
     std::vector<ScriptDiagnostic> diagnostics;
     std::vector<ScriptDiagnostic> command_warnings;
     std::size_t dropped_command_warnings = 0;
+    detail::MessageEnvelopeRefresh message_envelope_refresh;
     CommandErrorPolicy command_error_policy = CommandErrorPolicy::strict;
     bool observe_commands = false;
     std::uint64_t observed_commands = 0;
@@ -2187,7 +2196,10 @@ struct Runtime::Impl {
     void record(std::string_view code, std::string_view path, std::string_view message,
                 const ScriptTag* request = nullptr,
                 ScriptDiagnosticOrigin origin = ScriptDiagnosticOrigin::unknown) {
-        if (diagnostics.size() == maximum_diagnostics) { ++dropped; return; }
+        if (diagnostics.size() == maximum_diagnostics) {
+            if (dropped != SIZE_MAX) ++dropped;
+            return;
+        }
         diagnostics.push_back({std::string(code), std::string(path), std::string(message.substr(0, 2048)),
                                observe_commands ? (request ? std::optional<CommandObservation>(observe_command(*request, 0))
                                                             : last_command_observation) : std::nullopt, origin});
@@ -3260,7 +3272,7 @@ struct Runtime::Impl {
     }
     bool has_owned_layer_state() const {
         return layers.size() || current_layers.size() || !message_presentations.empty()
-            || !layer_tween_targets.empty() || layer_tween_sequence || !anime.empty() || layer_shaders.size();
+            || !layer_tween_targets.empty() || layer_tween_sequence || layer_shaders.size();
     }
     static constexpr std::size_t maximum_temporary_drag_cells = 2 * LayerTree::maximum_nodes;
     static constexpr std::size_t maximum_temporary_drag_edits = 4096;
@@ -3668,7 +3680,7 @@ struct Runtime::Impl {
             : (states ? *states : layer_interactions).at(id);
         if (node.properties.clip) throw std::logic_error("native layer frame-clip hit is outside the supported scope");
         for (auto parent = scene.parent(id); parent != scene_root; parent = scene.parent(parent))
-            if (scene.node(parent).properties.clip)
+            if (scene.node_readonly(parent).properties.clip)
                 throw std::logic_error("native ancestor-clip hit is outside the supported scope");
         const auto inverse = node.matrix_cache ? node.matrix_cache->read().inverse : Affine2D{};
         const auto logical=node.requested_source_rectangle ? node.logical_bounds() : node.bounds;
@@ -3824,13 +3836,7 @@ struct Runtime::Impl {
     };
     TextLinkStageCohort capture_text_link_stage() const {
         TextLinkStageCohort result;
-        std::vector<SceneNodeId> pending = layer_scene.children();
-        result.order.reserve(layer_scene.size());
-        while (!pending.empty()) {
-            const auto id = pending.back(); pending.pop_back(); result.order.push_back(id);
-            const auto children = layer_scene.children(id);
-            pending.insert(pending.end(), children.begin(), children.end());
-        }
+        result.order = layer_scene.preorder_ids(Scene::SiblingOrder::descending);
         std::set<TextOwnerId> captured;
         const auto capture = [&](TextOwnerId owner, std::optional<SceneNodeId> root, std::string message) {
             return TextLinkStageOwner{owner, root, std::move(message), text_layers.owner_link_identities(owner)};
@@ -4098,13 +4104,13 @@ struct Runtime::Impl {
         const auto selection = property.animation_state()->read();
         LayerChildExecutionContext context;
         context.common_now = script_now;
-        const auto outer=layer_scene.node(id);
+        const auto& outer = layer_scene.node_readonly(id);
         context.incoming = outer.matrix_cache ? outer.matrix_cache->read().forward : Affine2D{};
-        context.alpha = static_cast<float>(layer_scene.node(id).properties.opacity);
-        if (layer_scene.node(id).properties.clip)
+        context.alpha = static_cast<float>(outer.properties.opacity);
+        if (outer.properties.clip)
             throw std::logic_error("Animation frame Execute under a frame clip is unsupported");
         for (auto parent = layer_scene.parent(id); parent != scene_root; parent = layer_scene.parent(parent)) {
-            const auto ancestor = layer_scene.node(parent);
+            const auto& ancestor = layer_scene.node_readonly(parent);
             if (ancestor.properties.clip)
                 throw std::logic_error("Animation frame Execute under an ancestor clip is unsupported");
             context.alpha *= static_cast<float>(ancestor.properties.opacity);
@@ -4117,17 +4123,14 @@ struct Runtime::Impl {
 
     void update_native_layer_matrix(SceneNodeId id) {
         if (!layer_scene.contains(id)) return;
-        const auto node=layer_scene.node(id);
+        const auto& node = layer_scene.node_readonly(id);
         if (!node.properties.transform_active || !node.matrix_cache) return;
-        for (auto parent=layer_scene.parent(id); parent!=scene_root; parent=layer_scene.parent(parent)) {
-            const auto ancestor=layer_scene.node(parent);
-            if (!ancestor.properties.visible || !ancestor.properties.transform_active) return;
-        }
         Affine2D incoming;
-        const auto parent=layer_scene.parent(id);
-        if (parent!=scene_root) {
-            const auto owner=layer_scene.node(parent).matrix_cache;
-            if (owner) incoming=owner->read().forward;
+        const auto direct = layer_scene.parent(id);
+        for (auto parent = direct; parent != scene_root; parent = layer_scene.parent(parent)) {
+            const auto& ancestor = layer_scene.node_readonly(parent);
+            if (!ancestor.properties.visible || !ancestor.properties.transform_active) return;
+            if (parent == direct && ancestor.matrix_cache) incoming = ancestor.matrix_cache->read().forward;
         }
         node.matrix_cache->update(compose_affine(incoming,node.properties.transform));
     }
@@ -4142,9 +4145,8 @@ struct Runtime::Impl {
             if (text != text_cohort.layered.end()) consume_text_link_stage(text->second);
             consume_animation_frame_stage(id);
             if (retired) return;
-            if (!native_layer_visible(id) || !native_layer_events.producer_active(id)) continue;
-            const auto node = layer_scene.node(id);
-            if (node.kind == SceneNodeKind::group) continue;
+            if (!native_layer_events.producer_active(id) || !native_layer_visible(id)) continue;
+            if (layer_scene.node_readonly(id).kind == SceneNodeKind::group) continue;
             const bool hit = native_layer_hit(id);
             auto state = native_layer_events.state(id);
             if (!state) continue;
@@ -5515,12 +5517,13 @@ LayerPixelEditResult edit_actual_group_receiver(
     void configure_layer_event(const ScriptTag& tag, const Scene& scene, LayerEventRegistry& registry,
                                const LayerTree& tree,
                                const LayerInteractionStates& states,
-                               std::optional<LayerTreeEntry> target = {}) {
+                               const std::optional<LayerTreeEntry>& target = {}, LayerTree::EventBranch* branch = nullptr) {
         auto& native_layer_events = registry;
         const auto& layers = tree;
         const auto name = tag.parameters.find("id");
         if (name == tag.parameters.end()) return;
-        const auto layer = target ? target : layers.lookup(name->second);
+        const auto resolved = target ? std::nullopt : layers.lookup(name->second);
+        const auto& layer = target ? target : resolved;
         if (!layer) return;
         const auto type_field = tag.parameters.find("type"), mode_field = tag.parameters.find("mode");
         if (type_field == tag.parameters.end() || mode_field == tag.parameters.end()) return;
@@ -5533,16 +5536,10 @@ LayerPixelEditResult edit_actual_group_receiver(
         if (!registry.staged()) isolated.emplace(native_layer_events);
         auto& staged=isolated ? *isolated : native_layer_events;
         if (layer->kind == LayerTreeKind::group && (*mode == LayerEventMode::enable || *mode == LayerEventMode::disable)) {
-            auto pending=layers.children(layer->id);
-            while (!pending.empty()) {
-                const auto child=pending.back(); pending.pop_back();
-                if (child.kind==LayerTreeKind::wrapped)
-                    staged.set_mode(child.id,*type,*mode==LayerEventMode::enable);
-                else {
-                    const auto descendants=layers.children(child.id);
-                    pending.insert(pending.end(),descendants.begin(),descendants.end());
-                }
-            }
+            LayerTree::EventBranch local;
+            for (const auto* child : layers.event_descendants(*layer,branch ? *branch : local))
+                if (child->kind==LayerTreeKind::wrapped)
+                    staged.set_mode(child->id,*type,*mode==LayerEventMode::enable);
         } else {
             LayerEventWriteContext context;
             context.enable_after_listener_write = layer->kind == LayerTreeKind::wrapped;
@@ -5556,10 +5553,10 @@ LayerPixelEditResult edit_actual_group_receiver(
         commit_event_publication(std::move(publication));
         if (isolated) native_layer_events.swap(*isolated);
     }
-    bool edit_ordinary_event_cells(const ScriptTag& tag) {
+    bool edit_ordinary_event_cells(const ScriptTag& tag, const std::optional<LayerTreeEntry>& target,
+                                   LayerTree::EventBranch* branch) {
         const auto id=tag.parameters.find("id"), type_field=tag.parameters.find("type"), mode_field=tag.parameters.find("mode");
         if (id==tag.parameters.end() || type_field==tag.parameters.end() || mode_field==tag.parameters.end()) return false;
-        const auto target=layers.lookup(id->second);
         const auto type=parse_layer_event_type(type_field->second);
         const auto mode=parse_layer_event_mode(mode_field->second);
         if (!target || !type || !mode || homing_glyph) return false;
@@ -5656,32 +5653,53 @@ LayerPixelEditResult edit_actual_group_receiver(
         // the next geometry edit/flip refreshes its materialized Scene. No
         // scalar/Scene/membership candidate or new property owner is needed.
         const auto remaining = remaining_event_publication_budget();
-        const bool single = target->kind == LayerTreeKind::wrapped &&
-            native_layer_events.can_stage_publication_subset(buffered_layers() ? &pending_layer_events : nullptr, remaining);
+        // Init/reset change exactly one listener even when the receiver is
+        // a group. Only enable/disable propagate to descendants. Both use
+        // the complete-bank proof below; near a bound keep exact admission.
+        const bool propagate = target->kind == LayerTreeKind::group
+            && (*mode == LayerEventMode::enable || *mode == LayerEventMode::disable);
+        const bool settled = native_layer_events.retired_.empty()
+            && (!buffered_layers() || pending_layer_events.retired_.empty());
+        const bool subset = (target->kind == LayerTreeKind::wrapped || settled)
+            && native_layer_events.can_stage_publication_subset(buffered_layers() ? &pending_layer_events : nullptr, remaining);
         const bool has_current = !buffered_layers() || layer_scene.contains(target->id);
-        auto current = single ? native_layer_events.stage_publication_subset(has_current ? target->id : scene_root)
-                              : LayerEventRegistry(native_layer_events);
+        LayerTree::EventBranch current_branch, local;
+        if (!branch) branch = &local;
+        auto* displayed = buffered_layers() ? &current_branch : branch;
+        const auto stage = [&](const LayerEventRegistry& registry, const LayerTree& tree,
+                               LayerTree::EventBranch& visit, bool present) {
+            if (!subset) return LayerEventRegistry(registry);
+            if (!present || !propagate) return registry.stage_publication_subset(present ? target->id : scene_root);
+            const auto& rows = tree.event_descendants(*target, visit);
+            std::vector<const LayerEventHolder*> holders;
+            holders.reserve(rows.size());
+            for (const auto* row : rows) {
+                if (row->kind != LayerTreeKind::wrapped) continue;
+                if (const auto* holder = registry.holder_identity(row->id)) holders.push_back(holder);
+            }
+            return registry.stage_mode_subset(std::move(holders));
+        };
+        auto current = stage(native_layer_events, buffered_layers() ? current_layers : layers, *displayed, has_current);
         if (buffered_layers()) {
-            auto next = single ? pending_layer_events.stage_publication_subset(target->id)
-                               : LayerEventRegistry(pending_layer_events);
-            configure_layer_event(tag,pending_layer_scene,next,layers,pending_layer_interactions);
+            auto next = stage(pending_layer_events, layers, *branch, true);
+            configure_layer_event(tag,pending_layer_scene,next,layers,pending_layer_interactions,target,branch);
             if (has_current)
-                configure_layer_event(tag,layer_scene,current,current_layers,layer_interactions,target);
+                configure_layer_event(tag,layer_scene,current,current_layers,layer_interactions,target,displayed);
             auto properties=prepare_ordinary_property_publication({});
             auto events=prepare_event_publication({&current,&next});
             precheck_ordinary_property_publication(properties);
             commit_ordinary_property_publication(std::move(properties));
             commit_event_publication(std::move(events));
-            if (!single) pending_layer_events.swap(next);
+            if (!subset) pending_layer_events.swap(next);
         } else {
-            configure_layer_event(tag,layer_scene,current,layers,layer_interactions);
+            configure_layer_event(tag,layer_scene,current,layers,layer_interactions,target,branch);
             auto properties=prepare_ordinary_property_publication({});
             auto events=prepare_event_publication({&current});
             precheck_ordinary_property_publication(properties);
             commit_ordinary_property_publication(std::move(properties));
             commit_event_publication(std::move(events));
         }
-        if (!single) native_layer_events.swap(current);
+        if (!subset) native_layer_events.swap(current);
         return true;
     }
     static float drag_area_number(std::string_view text) {
@@ -5759,7 +5777,7 @@ LayerPixelEditResult edit_actual_group_receiver(
             staged_scene->copy_from(scene,SceneRenderStateCopy::isolated_targets);
         }
         auto& layer_scene = staged_scene ? *staged_scene : scene;
-        if (!local_frame) populate_scene_envelopes(layer_scene, states, anime, anime_images, false, bows_text);
+        if (!local_frame) populate_scene_envelopes(layer_scene, states, bows_text);
         auto& native_layer_events = registry;
         auto& layers = tree;
         auto& layer_interactions = states;
@@ -6363,7 +6381,7 @@ LayerPixelEditResult edit_actual_group_receiver(
     void copy_and_refresh_unforked_layers(Scene& scene, const Scene& source,
             LayerEventRegistry& registry, LayerInteractionStates& states,const LayerTree& tree,
             const ScriptTag* editing = nullptr,SceneNodeId target = scene_root,std::uint64_t event_stamp=0) const {
-        bool simple=editing && sliders.empty() && backlog_roots.empty() && video_layers.empty() && anime_images.empty();
+        bool simple=editing && sliders.empty() && backlog_roots.empty() && video_layers.empty();
         if (simple && editing->name=="lyprop") {
             for (const auto& field:editing->parameters)
                 if (field.first!="id" && field.first!="left" && field.first!="top" && field.first!="clip"
@@ -7042,23 +7060,6 @@ LayerPixelEditResult edit_actual_group_receiver(
         auto staged = prepare_layer_tween_scenes(update.samples());
         publish_layer_tween(std::move(update), *staged, targets);
     }
-    static SceneNode anime_node(SceneNodeId id, const AnimeCommands& animation, const AnimeImages& images) {
-        const auto sample = animation.sample(id);
-        if (!sample) throw std::logic_error("anime identity has no retained frame");
-        return make_anime_frame_node(*sample->frame, images.at(id).at(sample->frame_time_ms));
-    }
-    static Point anime_logical_dimensions(SceneNodeId id, const AnimeCommands& animation,
-                                          const AnimeImages& images) {
-        const auto first = animation.initial_frame(id);
-        if (!first) return {};
-        const auto track = images.find(id);
-        if (track == images.end()) throw std::logic_error("anime key-zero image owner is missing");
-        const auto zero = track->second.find(0);
-        if (zero == track->second.end() || !zero->second)
-            throw std::logic_error("anime key-zero image is missing");
-        return {first->source && first->source->width ? double(first->source->width) : double(zero->second->width),
-                first->source && first->source->height ? double(first->source->height) : double(zero->second->height)};
-    }
     static Point video_logical_dimensions(const SceneNode& node, const LayerInteraction& state) {
         // A selected ordinary inner layer retains its input surface separately
         // from the decoder's current CPU frame. Clip priority is per dimension.
@@ -7103,20 +7104,11 @@ LayerPixelEditResult edit_actual_group_receiver(
     }
     void populate_scene_envelopes(Scene& scene,
             const LayerInteractionStates& states,
-            const AnimeCommands& animation, const AnimeImages& images,
-            bool publish_text_ready = true, BowsTextEnvelopes* bows_text = nullptr) const {
+            BowsTextEnvelopes* bows_text = nullptr) const {
         refresh_backlog_views();
         project_actual_backlog_positions(scene);
         for (const auto& item : sliders) if (scene.contains(item.first)) {
             auto next_envelope = ui_content_envelope(item.second->draw_quads());
-            if (same_logical_envelope(scene.node_readonly(item.first).logical_envelope, next_envelope)) continue;
-            auto node = scene.node(item.first);
-            node.logical_envelope = std::move(next_envelope);
-            scene.update(item.first, std::move(node));
-        }
-        for (const auto& item : images) if (scene.contains(item.first)) {
-            auto next_envelope = logical_surface_envelope(SceneLogicalEnvelopeKind::anime_key0,
-                anime_logical_dimensions(item.first, animation, images));
             if (same_logical_envelope(scene.node_readonly(item.first).logical_envelope, next_envelope)) continue;
             auto node = scene.node(item.first);
             node.logical_envelope = std::move(next_envelope);
@@ -7133,7 +7125,7 @@ LayerPixelEditResult edit_actual_group_receiver(
             node.logical_envelope = std::move(next_envelope);
             scene.update(item.first, std::move(node));
         }
-        if (publish_text_ready || (bows_text && std::fegetround() != FE_TONEAREST)) bows_text = nullptr;
+        if (bows_text && std::fegetround() != FE_TONEAREST) bows_text = nullptr;
         for (const auto& item : message_roots) if (scene.contains(item.first)) {
             std::shared_ptr<const SceneLogicalEnvelope> next_envelope;
             if (bows_text) {
@@ -7141,35 +7133,13 @@ LayerPixelEditResult edit_actual_group_receiver(
                 if (inserted) cached->second = text_layers.owner_logical_envelope(item.second, false);
                 next_envelope = cached->second;
             } else {
-                next_envelope = text_layers.owner_logical_envelope(item.second, publish_text_ready,
+                next_envelope = text_layers.owner_logical_envelope(item.second, false,
                     scene.node_readonly(item.first).logical_envelope);
             }
             if (same_logical_envelope(scene.node_readonly(item.first).logical_envelope, next_envelope)) continue;
             auto node = scene.node(item.first);
             node.logical_envelope = std::move(next_envelope);
             scene.update(item.first, std::move(node));
-        }
-    }
-    static SceneContent anime_content(const Scene& scene, const AnimeCommands& animation, const AnimeImages& images) {
-        SceneContent content;
-        for (const auto& item : images) {
-            if (!scene.contains(item.first)) continue;
-            auto node = anime_node(item.first, animation, images);
-            if (!node.properties.visible) continue;
-            auto tint = node.properties.tint;
-            tint.a *= node.properties.opacity;
-            DrawQuad draw;
-            draw.image = node.image; draw.transform = node.properties.transform; draw.bounds = node.bounds;
-            draw.source = node.source; draw.tint = tint; draw.sampling = node.sampling;
-            content[item.first].push_back(std::move(draw));
-        }
-        return content;
-    }
-    void collect_anime() noexcept {
-        for (auto it = anime_images.begin(); it != anime_images.end();) {
-            if (layer_scene.contains(it->first) || (buffered_layers() && pending_layer_scene.contains(it->first))
-                || (homing_glyph && homing_glyph->scene.contains(it->first))) ++it;
-            else { anime.erase(it->first); it = anime_images.erase(it); }
         }
     }
     void collect_video() noexcept {
@@ -7352,7 +7322,7 @@ LayerPixelEditResult edit_actual_group_receiver(
                 TextDrawPreparation preparation(text_layers, true);
                 Scene preflight(layer_scene_policy);
                 preflight.copy_from(scene);
-                populate_scene_envelopes(preflight, states, anime, anime_images, false);
+                populate_scene_envelopes(preflight, states);
                 auto content = message_content(preflight, unsigned(screen_dimensions->width),
                     unsigned(screen_dimensions->height), false);
                 if (const auto image = video->image(handle)) {
@@ -7455,10 +7425,16 @@ LayerPixelEditResult edit_actual_group_receiver(
                 {false, fullscreen_video_skip != VideoSkipPolicy::none, platform_movie_gain}, now);
             fullscreen_video_presentation = std::move(presentation);
             resumed_movie_offset = info.media_time_us;
-        } catch (...) {
-            const auto error = std::current_exception();
+        } catch (const std::exception& error) {
+            const bool warn = native_command_returns() && detail::rejected_video_input(error);
+            // The system player already suspended the script. Unwind exactly
+            // once before applying the same gameplay policy as a failed open.
             leave_fullscreen_video();
-            std::rethrow_exception(error);
+            if (!warn) throw;
+            record("fullscreen_video_unavailable", {}, error.what());
+        } catch (...) {
+            leave_fullscreen_video();
+            throw;
         }
     }
     void advance_video(std::uint32_t now) {
@@ -7578,18 +7554,6 @@ LayerPixelEditResult edit_actual_group_receiver(
         }
     }
 
-    void validate_anime_ownership(const AnimeImages& images) const {
-        std::set<const RgbaImage*> retained;
-        std::size_t bytes = 0;
-        for (const auto& track : images) for (const auto& frame : track.second) {
-            if (!frame.second || !retained.insert(frame.second.get()).second) continue;
-            const auto size = frame.second->pixels.capacity();
-            if (retained.size() > layer_scene_policy.render.max_textures
-                || size > layer_scene_policy.render.max_texture_bytes - bytes)
-                throw std::length_error("retained anime image capacity exceeds the project render budget");
-            bytes += size;
-        }
-    }
     void publish_edited_surface(const LayerPropertyView& receiver, const LayerPropertyView& distinct_next,
                                 SurfaceSource source) {
         if(!layer_property_owners->owns(receiver))
@@ -7905,7 +7869,7 @@ LayerPixelEditResult edit_actual_group_receiver(
                 return (!layer_scene.contains(root.first) && !(homing_glyph && homing_glyph->scene.contains(root.first)))
                     || text_layers.owner_ready_for_draw(root.second);
             });
-        const auto shader_scene = include_message ? resolved_layer_shaders(layer_scene, &layer_interactions) : nullptr;
+        const auto shader_scene = include_message ? resolved_display_scene(layer_scene, &layer_interactions) : nullptr;
         const auto& source = shader_scene ? *shader_scene : layer_scene;
         const bool borrowed = source.admit_borrowed_preflight();
         std::optional<Scene> copy;
@@ -8088,7 +8052,7 @@ LayerPixelEditResult edit_actual_group_receiver(
         OrdinaryPropertyBindings rebuilt;
         const auto ordinary=[&](SceneNodeId id) {
             return !message_roots.count(id) && !sliders.count(id) && !backlog_roots.count(id)
-                && !anime.contains(id) && !video_layers.count(id);
+                && !video_layers.count(id);
         };
         for (const auto& item:layer_interactions) if (ordinary(item.first) && layer_scene.contains(item.first)) {
             const auto holder=native_layer_events.holder(item.first);
@@ -8206,7 +8170,7 @@ LayerPixelEditResult edit_actual_group_receiver(
         if (binding.current_only() || binding.deep_domain() || binding.actual_group()
             || binding.producer()==OrdinaryLayerProducer::coordinator || binding.actual_emote()
             || sliders.count(id) || backlog_roots.count(id) || video_layers.count(id)
-            || anime_images.count(id) || homing_glyph) return false;
+            || homing_glyph) return false;
         const auto* selected=owner.value_readonly();
         if (!selected || selected->animation_state || selected->emote_surface) return false;
         const auto retained=pending_layer_events.holder(id);
@@ -8379,7 +8343,8 @@ LayerPixelEditResult edit_actual_group_receiver(
         collect_message_roots();
         return true;
     }
-    void edit_ordinary_layer(const ScriptTag& request, BowsTextEnvelopes* bows_text = nullptr) {
+    void edit_ordinary_layer(const ScriptTag& request, BowsTextEnvelopes* bows_text = nullptr,
+                             LayerTree::EventBranch* branch = nullptr) {
         const bool native_child_lookup = native_command_returns()
             && (request.name == "lyprop" || request.name == "lyevent");
         std::optional<ScriptTag> defaulted;
@@ -8450,7 +8415,7 @@ LayerPixelEditResult edit_actual_group_receiver(
                 return;
             }
         }
-        if (tag.name=="lyevent" && edit_ordinary_event_cells(tag)) return;
+        if (tag.name=="lyevent" && edit_ordinary_event_cells(tag,message_target,branch)) return;
         if (!buffered_layers()) {
             Scene current(layer_scene_policy); current.copy_from(layer_scene,SceneRenderStateCopy::isolated_targets);
             auto tree=layers; auto events=native_layer_events; auto states=layer_interactions;
@@ -8516,7 +8481,7 @@ LayerPixelEditResult edit_actual_group_receiver(
         // The ordinary creation path prepares the new Surface before its
         // final topology. A later refresh may still require a projected bank.
         if (!prepared && fresh_next && native_command_returns() && !scene_transition && !homing_glyph
-            && sliders.empty() && backlog_roots.empty() && video_layers.empty() && anime_images.empty()
+            && sliders.empty() && backlog_roots.empty() && video_layers.empty()
             && std::all_of(tag.parameters.begin(),tag.parameters.end(),[](const auto& field) {
                 return field.first=="id" || field.first=="file" || field.first=="width"
                     || field.first=="height" || field.first=="color" || passive_creation_field(field.first);
@@ -8634,7 +8599,7 @@ LayerPixelEditResult edit_actual_group_receiver(
                             shared.raw_format = pending_mode.raw_format;
                             current_mode_scene = std::make_unique<Scene>(layer_scene_policy);
                             current_mode_scene->copy_from(layer_scene);
-                            populate_scene_envelopes(*current_mode_scene, layer_interactions, anime, anime_images, false, bows_text);
+                            populate_scene_envelopes(*current_mode_scene, layer_interactions, bows_text);
                             current_mode_scene->set_intermediate_render(target->id, std::move(shared));
                         }
                     }
@@ -8642,7 +8607,7 @@ LayerPixelEditResult edit_actual_group_receiver(
                         if (!current_mode_scene) {
                             current_mode_scene = std::make_unique<Scene>(layer_scene_policy);
                             current_mode_scene->copy_from(layer_scene);
-                            populate_scene_envelopes(*current_mode_scene, layer_interactions, anime, anime_images, false, bows_text);
+                            populate_scene_envelopes(*current_mode_scene, layer_interactions, bows_text);
                         }
                         apply_layer_mask(*current_mode_scene, *target, *mask_update);
                     }
@@ -8655,7 +8620,7 @@ LayerPixelEditResult edit_actual_group_receiver(
                         if (!current_mode_scene) {
                             current_mode_scene=std::make_unique<Scene>(layer_scene_policy);
                             current_mode_scene->copy_from(layer_scene);
-                            populate_scene_envelopes(*current_mode_scene,*current_states,anime,anime_images,false,bows_text);
+                            populate_scene_envelopes(*current_mode_scene, *current_states, bows_text);
                         }
                         auto visible=current_mode_scene->node(target->id);
                         visible.shader=!current.shader.read().shader.empty() && layer_shaders.find(current.shader.read().shader)
@@ -9012,7 +8977,6 @@ LayerPixelEditResult edit_actual_group_receiver(
     void collect_message_roots() noexcept {
         collect_slider_owners();
         collect_backlog_roots();
-        collect_anime();
         collect_video();
         std::array<TextOwnerId, LayerTree::maximum_nodes * 2> retained{};
         std::size_t count = 0;
@@ -9055,7 +9019,7 @@ LayerPixelEditResult edit_actual_group_receiver(
             || owner != homing_glyph->destination)
             throw std::logic_error("wait icon draw has no matching actual holder");
         auto snapshot = std::make_shared<Scene>(layer_scene_policy);
-        const auto resolved = resolved_layer_shaders(homing_glyph->scene, &homing_glyph->states);
+        const auto resolved = resolved_display_scene(homing_glyph->scene, &homing_glyph->states);
         snapshot->copy_from(resolved ? *resolved : homing_glyph->scene,
             render_authority ? SceneRenderStateCopy::shared : SceneRenderStateCopy::independent);
         auto content = message_content(*snapshot, width, height, render_authority, false, animation_phase);
@@ -9110,15 +9074,25 @@ LayerPixelEditResult edit_actual_group_receiver(
             }
         return content;
     }
-    std::unique_ptr<Scene> resolved_layer_shaders(const Scene& scene,
-            const LayerInteractionStates* selected_states = nullptr) const {
+    std::unique_ptr<Scene> resolve_layer_programs(const Scene& scene,
+            const LayerInteractionStates& selected) const {
+        // Test the live Scene and the selected bank independently. A binding
+        // may exist on only one side after a shader replacement or removal.
+        // No receipt crosses a script command, transition or restore.
+        if (std::none_of(selected.begin(), selected.end(),
+                [](const auto& row) { return row.second.shader.binding.has_value(); })) {
+            bool has_stored = false;
+            scene.visit_owned_nodes([&](SceneNodeId, const SceneNode& node) {
+                if (node.shader) has_stored = true;
+            });
+            if (!has_stored) return {};
+        }
         std::unique_ptr<Scene> shader_scene;
         for (const auto* states : {&layer_interactions, &pending_layer_interactions}) {
             for (const auto& state : *states) {
                 if (!scene.contains(state.first) || (states==&pending_layer_interactions
                         && layer_interactions.find(state.first)!=layer_interactions.end())) continue;
                 const auto& stored=scene.node_readonly(state.first).shader;
-                const auto& selected=selected_states?*selected_states:layer_interactions;
                 const auto owned=selected.find(state.first);
                 if (!stored && (owned==selected.end() || owned->second.shader.read().shader.empty())) continue;
                 const auto& key=stored?stored->program->source.id:owned->second.shader.read().shader;
@@ -9137,8 +9111,16 @@ LayerPixelEditResult edit_actual_group_receiver(
                 shader_scene->update(state.first, std::move(node));
             }
         }
+        return shader_scene;
+    }
+    std::unique_ptr<Scene> resolved_display_scene(const Scene& scene,
+            const LayerInteractionStates* selected_states = nullptr) const {
+        // Visibility and logical bounds are live display inputs even when no
+        // shader is present. In particular, scrolling can change a backlog
+        // root without changing the committed layer transform.
+        const auto& states = selected_states ? *selected_states : layer_interactions;
+        auto display = resolve_layer_programs(scene, states);
         if (buffered_layers()) {
-            const auto& states = selected_states ? *selected_states : layer_interactions;
             const bool subtree_attachment = homing_glyph && &scene == &homing_glyph->scene;
             for (const auto& state : states) {
                 if (!scene.contains(state.first)) continue;
@@ -9146,36 +9128,34 @@ LayerPixelEditResult edit_actual_group_receiver(
                     && state.second.transform.scale.y > 0;
                 if (positive_scale && (!subtree_attachment || layer_call_alpha(scene, states, state.first, false)))
                     continue;
-                const auto& current_scene = shader_scene ? *shader_scene : scene;
+                const auto& current_scene = display ? *display : scene;
                 if (!current_scene.node_readonly(state.first).properties.visible) continue;
                 auto node = current_scene.node(state.first);
-                if (!shader_scene) {
-                    shader_scene = std::make_unique<Scene>(layer_scene_policy);
-                    shader_scene->copy_from(scene, SceneRenderStateCopy::shared);
+                if (!display) {
+                    display = std::make_unique<Scene>(layer_scene_policy);
+                    display->copy_from(scene, SceneRenderStateCopy::shared);
                 }
                 // Native positive-scale admission affects this display view,
                 // while the live properties/IDs/animation clocks stay intact.
                 node.properties.visible = false;
-                shader_scene->update(state.first, std::move(node));
+                display->update(state.first, std::move(node));
             }
         }
         bool has_logical_owner = false;
-        for (const auto& item : anime_images) has_logical_owner = has_logical_owner || scene.contains(item.first);
         for (const auto& item : video_layers) has_logical_owner = has_logical_owner || scene.contains(item.first);
         for (const auto& item : message_roots) has_logical_owner = has_logical_owner || scene.contains(item.first);
         for (const auto& item : backlog_roots) has_logical_owner = has_logical_owner || scene.contains(item.first);
         if (has_logical_owner) {
             refresh_backlog_views();
-            const auto& states = selected_states ? *selected_states : layer_interactions;
-            const auto ensure_shader_scene = [&]() -> Scene& {
-                if (!shader_scene) {
-                    shader_scene = std::make_unique<Scene>(layer_scene_policy);
-                    shader_scene->copy_from(scene, SceneRenderStateCopy::shared);
+            const auto ensure_display_scene = [&]() -> Scene& {
+                if (!display) {
+                    display = std::make_unique<Scene>(layer_scene_policy);
+                    display->copy_from(scene, SceneRenderStateCopy::shared);
                 }
-                return *shader_scene;
+                return *display;
             };
             for (const auto& binding : backlog_roots) {
-                const auto& current = shader_scene ? *shader_scene : scene;
+                const auto& current = display ? *display : scene;
                 if (!current.contains(binding.first)) continue;
                 const auto& view = *binding.second;
                 const auto& existing = current.node_readonly(binding.first);
@@ -9185,35 +9165,24 @@ LayerPixelEditResult edit_actual_group_receiver(
                 auto next_envelope = backlog_envelope(view);
                 if (same_affine(existing.properties.transform, next_transform)
                     && same_logical_envelope(existing.logical_envelope, next_envelope)) continue;
-                auto& target_scene = ensure_shader_scene();
+                auto& target_scene = ensure_display_scene();
                 auto node = target_scene.node(binding.first);
                 node.properties.transform = next_transform;
                 node.logical_envelope = std::move(next_envelope);
                 target_scene.update(binding.first, std::move(node));
             }
             for (const auto& item : sliders) {
-                const auto& current = shader_scene ? *shader_scene : scene;
+                const auto& current = display ? *display : scene;
                 if (!current.contains(item.first)) continue;
                 auto next_envelope = ui_content_envelope(item.second->draw_quads());
                 if (same_logical_envelope(current.node_readonly(item.first).logical_envelope, next_envelope)) continue;
-                auto& target_scene = ensure_shader_scene();
-                auto node = target_scene.node(item.first);
-                node.logical_envelope = std::move(next_envelope);
-                target_scene.update(item.first, std::move(node));
-            }
-            for (const auto& item : anime_images) {
-                const auto& current = shader_scene ? *shader_scene : scene;
-                if (!current.contains(item.first)) continue;
-                auto next_envelope = logical_surface_envelope(SceneLogicalEnvelopeKind::anime_key0,
-                    anime_logical_dimensions(item.first, anime, anime_images));
-                if (same_logical_envelope(current.node_readonly(item.first).logical_envelope, next_envelope)) continue;
-                auto& target_scene = ensure_shader_scene();
+                auto& target_scene = ensure_display_scene();
                 auto node = target_scene.node(item.first);
                 node.logical_envelope = std::move(next_envelope);
                 target_scene.update(item.first, std::move(node));
             }
             for (const auto& item : video_layers) {
-                const auto& current = shader_scene ? *shader_scene : scene;
+                const auto& current = display ? *display : scene;
                 if (!current.contains(item.first)) continue;
                 const auto state = states.find(item.first);
                 if (state == states.end()) throw std::logic_error("video selected geometry owner is missing");
@@ -9221,23 +9190,23 @@ LayerPixelEditResult edit_actual_group_receiver(
                 auto next_envelope = logical_surface_envelope(SceneLogicalEnvelopeKind::video_selected_ilayer,
                     video_logical_dimensions(existing, state->second));
                 if (same_logical_envelope(existing.logical_envelope, next_envelope)) continue;
-                auto& target_scene = ensure_shader_scene();
+                auto& target_scene = ensure_display_scene();
                 auto node = target_scene.node(item.first);
                 node.logical_envelope = std::move(next_envelope);
                 target_scene.update(item.first, std::move(node));
             }
             for (const auto& item : message_roots) {
-                const auto& current = shader_scene ? *shader_scene : scene;
+                const auto& current = display ? *display : scene;
                 if (!current.contains(item.first)) continue;
                 auto next_envelope=text_layers.owner_logical_envelope(item.second,false,current.node_readonly(item.first).logical_envelope);
                 if (same_logical_envelope(current.node_readonly(item.first).logical_envelope, next_envelope)) continue;
-                auto& target_scene = ensure_shader_scene();
+                auto& target_scene = ensure_display_scene();
                 auto node = target_scene.node(item.first);
                 node.logical_envelope = std::move(next_envelope);
                 target_scene.update(item.first, std::move(node));
             }
         }
-        return shader_scene;
+        return display;
     }
     DrawList flatten_frame(const Scene& scene, unsigned width, unsigned height, Color clear,
             const SceneContent& content, const std::vector<DrawQuad>& overlay = {}, bool pending = false,
@@ -9307,7 +9276,7 @@ LayerPixelEditResult edit_actual_group_receiver(
             }
             return preparation.publish(std::move(draw));
         };
-        const auto shader_scene = resolved_layer_shaders(scene, selected_states ? selected_states
+        const auto shader_scene = resolved_display_scene(scene, selected_states ? selected_states
             : (pending_cache ? &pending_layer_interactions : &layer_interactions));
         const auto& rendered_scene = shader_scene ? *shader_scene : scene;
         std::vector<DrawQuad> overlay;
@@ -10028,12 +9997,12 @@ LayerPixelEditResult edit_actual_group_receiver(
         edit->next_tree.emplace(layers);
         edit->forked = forked_layer_states;
         refresh_unforked_layers(edit->next, edit->next_events, edit->next_states, *edit->next_tree);
-        populate_scene_envelopes(edit->next, edit->next_states, anime, anime_images, false);
+        populate_scene_envelopes(edit->next, edit->next_states);
         auto retained = edit->next_tree->extract_existing_subtree(name);
         if (!retained) throw std::logic_error("glyph target disappeared during serial preparation");
         SceneContent extent_sources;
         for (const auto& entry : retained->entries)
-            if (anime_images.count(entry.id) || video_layers.count(entry.id) || message_roots.count(entry.id))
+            if (video_layers.count(entry.id) || message_roots.count(entry.id))
                 extent_sources.try_emplace(entry.id);
         // Actual media/animation owners now follow the same retained subtree.
         // Interactive producers and custom shader contexts remain unsupported;
@@ -12000,8 +11969,9 @@ LayerPixelEditResult edit_actual_group_receiver(
             return;
         }
         if (tag.name == "lyevent" && !native_commands.count(tag.name) && !lua_commands.count(tag.name)) {
-            edit_ordinary_layer(tag);
-            record_bows_stage_command(tag);
+            LayerTree::EventBranch branch;
+            edit_ordinary_layer(tag, nullptr, &branch);
+            record_bows_stage_command(tag, &branch);
             return;
         }
         if (tag.name == "lyprop" && !native_commands.count(tag.name) && !lua_commands.count(tag.name)) {
@@ -13828,7 +13798,9 @@ LayerPixelEditResult edit_actual_group_receiver(
         boolean(state, "full_native_layer_creation", false);
         boolean(state, "cpp_scene_tree", true);
         boolean(state, "owned_anime_image_sequence_consumer", true);
-        number(state, "owned_anime_objects", self.anime.size());
+        // This counter covers standalone AnimeCommands tracks. Runtime
+        // animation players belong to layer properties, not a separate track list.
+        number(state, "owned_anime_objects", 0);
         boolean(state, "layer_shader_registry_and_draw_bindings", true);
         boolean(state, "layer_shader_compiler_available", self.layer_shader_compiler_available);
         boolean(state, "hlsl_compiler_available", hlsl_compiler_available());
@@ -14026,7 +13998,7 @@ LayerPixelEditResult edit_actual_group_receiver(
         credit.charge(commands.byte_count()); credit.charge(script.registry_byte_count());
         credit.charge(backlog.byte_count());
         credit.charge(layers.metadata_bytes()); credit.charge(current_layers.metadata_bytes());
-        credit.charge(layer_shaders.source_bytes()); credit.charge(anime.metadata_bytes());
+        credit.charge(layer_shaders.source_bytes());
         credit.charge(mode_events.byte_count());
         const auto file_bytes = resources->cache_stats().extent_bytes;
         if (file_bytes > credit.available())
@@ -14208,17 +14180,11 @@ Runtime::Runtime(std::shared_ptr<Host> host, std::shared_ptr<const Resources> re
         const auto& config = startup->configuration;
         options.script_charset = config.script_charset;
         options.enable_native_iet_frontend = true;
-        if (config.boot.empty())
-            throw std::invalid_argument("startup BOOT must select a nonempty mounted script");
-        if (config.width < 0 || config.height < 0 || ((config.width == 0) != (config.height == 0)))
-            throw std::invalid_argument("startup dimensions require two positive values or two native-default zeros");
-        if ((config.side_cut && !options.stage_side_cut_supported)
-            || !config.side_picture.empty() || config.power_saving != 0 || config.no_save)
-            throw std::logic_error("startup side presentation, power saving and NO_SAVE require unsupported host consumers");
-        if (config.surface_cache_size < 0 || config.font_cache_size <= 0)
-            throw std::invalid_argument("startup cache budgets require nonnegative Surface and positive Font capacity");
-        if ((config.debug_mode != 0 && config.debug_mode != 1) || config.debug_level < 0 || config.debug_level > 3)
-            throw std::invalid_argument("startup debug supports mode 0/1 and levels 0..3");
+        const auto issue = detail::startup_issue(config, options.stage_side_cut_supported);
+        if (issue.field) {
+            if (issue.missing_consumer) throw std::logic_error(issue.message);
+            throw std::invalid_argument(issue.message);
+        }
         // Explicit Bridge embedding policy. These bounded owners have different
         // structures from the reference caches; no native budget equivalence is
         // claimed. INI capacities only reduce the embedding's existing caps.
@@ -14821,6 +14787,8 @@ void Runtime::prepare_text() {
     if (impl_->scene_transition)
         throw std::logic_error("external text preparation during a Scene transition is unsupported");
     impl_->text_layers.prepare_text();
+    auto& refresh = impl_->message_envelope_refresh;
+    refresh.begin_pass();
     for (const auto& item : impl_->message_roots) {
         if (!impl_->layer_scene.contains(item.first)) continue;
         auto next_envelope = impl_->text_layers.owner_logical_envelope(item.second,false,impl_->layer_scene.node_readonly(item.first).logical_envelope);
@@ -14828,10 +14796,17 @@ void Runtime::prepare_text() {
             continue;
         auto node = impl_->layer_scene.node(item.first);
         node.logical_envelope = std::move(next_envelope);
-        try {
-            impl_->layer_scene.update(item.first, std::move(node));
-        } catch (...) {}
+        refresh.update([&] { impl_->layer_scene.update(item.first, std::move(node)); },
+            [&](std::string_view reason) noexcept {
+                try {
+                    impl_->record("message_envelope_update_failed", {},
+                        "node " + std::to_string(item.first) + " retained prior envelope: " + std::string(reason));
+                } catch (...) {
+                    if (impl_->dropped != SIZE_MAX) ++impl_->dropped;
+                }
+            });
     }
+    refresh.end_pass();
 }
 DrawList Runtime::draw_list(unsigned width, unsigned height, Color clear) const {
     impl_->require_input_owner();

@@ -124,19 +124,24 @@ bool sibling_less(const LayerTreeEntry& left, const LayerTreeEntry& right) noexc
     return compare_sibling_keys(left.sibling_kind, left.sibling, left.sibling_name,
                                 right.sibling_kind, right.sibling, right.sibling_name) < 0;
 }
-std::vector<const LayerTreeEntry*> child_entries(const LayerTree::Entries& entries,
-                                                SceneNodeId parent,
-                                                std::string_view parent_prefix = {}) {
-    std::vector<const LayerTreeEntry*> result;
+void append_children(const LayerTree::Entries& entries, SceneNodeId parent, std::string_view parent_prefix,
+                     std::vector<const LayerTreeEntry*>& result) {
+    const auto offset = result.size();
     auto child = parent_prefix.empty() ? entries.begin() : entries.lower_bound(parent_prefix);
     for (; child != entries.end(); ++child) {
         if (!parent_prefix.empty() && child->first.compare(0, parent_prefix.size(), parent_prefix) != 0)
             break;
         if (child->second.parent == parent) result.push_back(&child->second);
     }
-    std::sort(result.begin(), result.end(), [](const auto* left, const auto* right) {
+    std::sort(result.begin() + offset, result.end(), [](const auto* left, const auto* right) {
         return sibling_less(*left, *right);
     });
+}
+std::vector<const LayerTreeEntry*> child_entries(const LayerTree::Entries& entries,
+                                                SceneNodeId parent,
+                                                std::string_view parent_prefix = {}) {
+    std::vector<const LayerTreeEntry*> result;
+    append_children(entries, parent, parent_prefix, result);
     return result;
 }
 void collect_removed(const LayerTree::Entries& entries, const LayerTreeEntry& root,
@@ -757,6 +762,32 @@ std::optional<LayerTreeEntry> LayerTree::lookup(std::string_view name) const {
     const auto found = find_path(entries_, path);
     if (found == entries_.end()) return std::nullopt;
     return found->second;
+}
+const std::vector<const LayerTreeEntry*>& LayerTree::event_descendants(
+        const LayerTreeEntry& root, EventBranch& branch) const {
+    if (branch.table && branch.table == entries_.value_ && root.id == branch.parent)
+        return branch.order;
+    // CURRENT may still use the old spelling after a rename in NEXT.
+    const auto& rows = entries();
+    auto parent = rows.find(root.name);
+    if (parent == rows.end() || parent->second.id != root.id) {
+        parent = std::find_if(rows.begin(), rows.end(),
+            [&](const auto& row) { return row.second.id == root.id; });
+        if (parent == rows.end()) throw std::invalid_argument("unknown layer tree parent ID");
+    }
+    EventBranch result{entries_.value_, root.id, {}};
+    // A descendant is always stored under its actual parent spelling. Keep
+    // the original sibling comparator and last-child-first stack order.
+    auto pending = child_entries(rows, root.id, parent->second.name + '.');
+    while (!pending.empty()) {
+        const auto* child = pending.back();
+        pending.pop_back();
+        result.order.push_back(child);
+        if (child->kind == LayerTreeKind::group)
+            append_children(rows, child->id, child->name + '.', pending);
+    }
+    branch = std::move(result);
+    return branch.order;
 }
 std::vector<LayerTreeEntry> LayerTree::children(SceneNodeId parent) const {
     if (parent != scene_root) {

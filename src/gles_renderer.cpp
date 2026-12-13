@@ -58,6 +58,7 @@ void gl_check(const char* operation) {
     if (error == gl_context_lost) throw GlesContextLost(message.str());
     throw std::runtime_error(message.str());
 }
+#if !defined(__ANDROID__)
 bool extension(const char* list, std::string_view name) {
     if (!list) return false;
     std::string_view text(list);
@@ -69,6 +70,7 @@ bool extension(const char* list, std::string_view name) {
     }
     return false;
 }
+#endif
 struct Binding {
     EGLDisplay display = EGL_NO_DISPLAY;
     EGLContext context = EGL_NO_CONTEXT;

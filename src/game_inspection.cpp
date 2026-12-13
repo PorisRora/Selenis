@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "selenis/game_inspection.hpp"
+#include "startup_validation.hpp"
 #include "selenis/psb_resource_probe.hpp"
 #include "selenis/resource_file.hpp"
 #include <algorithm>
@@ -244,6 +245,24 @@ GameInspection inspect_android_game(const Resources& resources, std::string_view
         out.detail="The platform table requested by the startup script is present.";
     }
     return out;
+}
+
+GameInspection inspect_android_launch(const Resources& resources, std::string_view boot,
+                                      std::size_t pack_count, const SystemIniConfiguration& configuration,
+                                      bool probe_emote) {
+    auto report = inspect_android_game(resources, boot, pack_count, probe_emote);
+    // Keep the more specific missing BOOT or platform table diagnosis.
+    if (report.can_launch) {
+        const auto issue = detail::startup_issue(configuration, true);
+        if (issue.field) {
+            report.can_launch = false;
+            report.status = "blocked_startup_configuration";
+            report.reason_code = issue.missing_consumer ? "UNSUPPORTED_STARTUP_OPTION" : "INVALID_STARTUP_OPTION";
+            report.detail = std::string("system.ini ") + issue.field +
+                (issue.missing_consumer ? " is not supported by this host." : " has an invalid value.");
+        }
+    }
+    return report;
 }
 
 std::string GameInspection::json() const {

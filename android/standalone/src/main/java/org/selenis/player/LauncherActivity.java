@@ -38,6 +38,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.tyranor.runtime.selenis.GameInspection;
+import com.tyranor.runtime.selenis.SelenisHost;
 import com.tyranor.runtime.selenis.SelenisPlayerActivity;
 import java.io.File;
 import java.io.IOException;
@@ -48,6 +49,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -345,7 +347,8 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
         for (Dialog d : new ArrayList<>(trackedDialogs)) {
             try {
                 if (d != null && d.isShowing()) d.dismiss();
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException error) {
+                LauncherWarning.LAUNCHER_DISMISS.report(error);
             }
         }
         trackedDialogs.clear();
@@ -360,7 +363,8 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
         if (Build.VERSION.SDK_INT >= 30) {
             try {
                 return new Rect(getWindowManager().getCurrentWindowMetrics().getBounds());
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException error) {
+                LauncherWarning.WINDOW_BOUNDS.report(error);
             }
         }
         return new Rect(0, 0,
@@ -1130,7 +1134,7 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
             return;
         }
         if (gameOfficialSaveSummary != null && gameOfficialSaveSummary.hasAnySaves()) {
-            boolean safeImport = isolatedSaveSummary == null || !isolatedSaveSummary.hasSlotSaves();
+            boolean safeImport = gameOfficialSaveSummary.conflictsWith(isolatedSaveSummary).isEmpty();
             savePillDot.setVisibility(View.VISIBLE);
             savePillDot.setBackground(theme.circleBackground(
                     safeImport ? theme.readyAccent : theme.warnAccent, Color.TRANSPARENT, 0));
@@ -1214,16 +1218,16 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
         setPrimaryCta(false, R.drawable.ic_play, "内核校验中…", null);
         secondaryButton.setVisibility(View.VISIBLE);
 
-        startStageProbe(tree);
+        startStageProbe(tree, false);
     }
 
-    private void startStageProbe(String treeUriString) {
+    private void startStageProbe(String treeUriString, boolean prepareVolumes) {
         int gen = probeGeneration.incrementAndGet();
         probeInFlight = true;
         boolean allowBlur = theme.allowAmbientCoverBlur();
         int saveMode = currentSaveMode();
         io.execute(() -> {
-            StageProbe probe = probeStageAndCover(treeUriString, gen, allowBlur, saveMode);
+            StageProbe probe = probeStageAndCover(treeUriString, gen, allowBlur, saveMode, prepareVolumes);
             if (probe == null) return;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed() || gen != probeGeneration.get()) {
@@ -1237,12 +1241,13 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
         });
     }
 
-    private StageProbe probeStageAndCover(String treeUriString, int gen, boolean allowBlur, int saveMode) {
+    private StageProbe probeStageAndCover(String treeUriString, int gen, boolean allowBlur, int saveMode,
+                                          boolean prepareVolumes) {
         if (gen != probeGeneration.get()) return null;
         Uri uri = Uri.parse(treeUriString);
         // 1. Delegate 100% of game readiness & platform table inspection to the C++ kernel
         GameInspection inspection = SelenisPlayerActivity.inspectDocumentTree(
-                this, uri, () -> gen != probeGeneration.get());
+                this, uri, () -> gen != probeGeneration.get(), prepareVolumes);
         if (gen != probeGeneration.get()) return null;
 
         // 2. Read-only inspection of isolated store + official Android saves in the game directory
@@ -1347,8 +1352,8 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
                     }
                 }
             }
-        } catch (RuntimeException ignored) {
-            // Cosmetic cover lookup is best-effort only.
+        } catch (RuntimeException error) {
+            LauncherWarning.COVER_QUERY.report(error);
         }
         return bestUri;
     }
@@ -1374,16 +1379,26 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
                 info, probe.coverFromSave, probe.coverFromFolder, hasIsolatedSaves);
         if (info.canLaunch && activeSaveMode == SaveManager.MODE_ISOLATED
                 && gameOfficialSaveSummary.hasAnySaves()) {
-            baseSub = baseSub + (isolatedSaveSummary.hasSlotSaves()
+            baseSub = baseSub + (!gameOfficialSaveSummary.conflictsWith(isolatedSaveSummary).isEmpty()
                     ? " · 目录含官核存档" : " · 检出官核存档可手动导入");
         } else if (info.canLaunch && activeSaveMode == SaveManager.MODE_OFFICIAL) {
-            baseSub = baseSub + (gameOfficialSaveSummary.hasAnySaves()
-                    ? " · 官核共享存档（含存档）" : " · 官核共享存档");
+            baseSub += gameOfficialSaveSummary.fromSubfolder()
+                    ? " · 共享根目录，子目录存档可手动导入"
+                    : (gameOfficialSaveSummary.hasAnySaves() ? " · 官核共享存档（含存档）" : " · 官核共享存档");
         }
         heroSubtitle.setText(baseSub);
         heroSubtitle.setClickable(true);
         heroSubtitle.setEnabled(true);
 
+        if (info.transportState == GameInspection.TransportState.LOCAL_VOLUMES_REQUIRED) {
+            styleStatusPillWarn();
+            setStatusDot(theme.warnAccent);
+            setStatusPillInteractive(true, theme.warnAccent);
+            heroSubtitle.setTextColor(theme.warnAccent);
+            setPrimaryCta(true, R.drawable.ic_folder, "准备分卷", v ->
+                    confirmVolumePreparation(probe.treeUri, info));
+            return;
+        }
         if (info.transportState == GameInspection.TransportState.PERMISSION_LOST) {
             styleStatusPillWarn();
             setStatusDot(theme.warnAccent);
@@ -1417,6 +1432,23 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
         setStatusPillInteractive(true, theme.readyAccent);
         heroSubtitle.setTextColor(normalSubtitleColor());
         setPrimaryCta(true, R.drawable.ic_play, "进入游戏", v -> launch());
+    }
+
+    private void confirmVolumePreparation(String tree, GameInspection info) {
+        if (probeInFlight || info != activeInspection || !tree.equals(savedTree())) return;
+        SaveManagerDialog.showGlassConfirmDialog(this, theme, R.drawable.ic_folder,
+                theme.warnAccent, theme.warnSoftBg, theme.warnRim, "准备本地分卷",
+                info.detail + "\n\n只将这些分卷复制到应用私有目录，再由内核重新校验。原目录和存档保持不变。"
+                        + "文件提供方未给出大小或修改时间时，启动需再次读取。也可以改选本机游戏目录。",
+                "准备并复检", "取消", () -> {
+                    if (probeInFlight || info != activeInspection || !tree.equals(savedTree())) return;
+                    activeInspection = null;
+                    heroSubtitle.setText("正在准备本地分卷…");
+                    statusPillText.setText("准备中…");
+                    setStatusPillInteractive(false, theme.warnAccent);
+                    setPrimaryCta(true, R.drawable.ic_folder, "取消准备", v -> refreshStageUi());
+                    startStageProbe(tree, true);
+                }, () -> {}, this::onTrackDialog);
     }
 
     static int resolveStoredBackAction(SharedPreferences prefs) {
@@ -1515,7 +1547,7 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
     }
 
     @Override
-    public void onImportFromGameFolder(SaveManager.SaveSummary officialSource, boolean overwriteConfirmed) {
+    public void onImportFromGameFolder(SaveManager.SaveSummary officialSource, Set<String> approved) {
         String tree = savedTree();
         if (tree == null || officialSource == null || !officialSource.hasAnySaves()) return;
         File storeDir = SaveManager.isolatedStoreDir(this, tree);
@@ -1523,11 +1555,11 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
         io.execute(() -> {
             try {
                 SaveManager.TransferResult res = SaveManager.importOfficialSavesToIsolated(
-                        this, storeDir, officialSource, overwriteConfirmed);
+                        this, storeDir, officialSource, approved);
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     Toast.makeText(this,
-                            (overwriteConfirmed ? "已覆盖导入 " : "已安全导入 ")
+                            (approved.isEmpty() ? "已导入 " : "已覆盖导入 ")
                                     + res.filesCopied + " 个文件（含 " + res.slotCount + " 个槽位）到隔离库",
                             Toast.LENGTH_LONG).show();
                     refreshStageUi();
@@ -1578,6 +1610,46 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
     @Override
     public void onRemoveRecent(RecentEntry entry) {
         removeRecentEntry(entry);
+        // Removing a library entry never authorizes deleting files. Offer a
+        // separate, explicit choice after measuring this directory off the UI.
+        Uri tree = Uri.parse(entry.uri);
+        io.execute(() -> {
+            try {
+                long bytes = SelenisHost.documentCacheBytes(this, tree);
+                if (bytes <= 0) return;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    for (RecentEntry current : loadRecentEntries())
+                        if (entry.uri.equals(current.uri)) return;
+                    String size = android.text.format.Formatter.formatFileSize(this, bytes);
+                    SaveManagerDialog.showGlassConfirmDialog(this, theme, R.drawable.ic_folder,
+                            theme.warnAccent, theme.warnSoftBg, theme.warnRim, "同时清理资源缓存？",
+                            "已移出「" + entry.name + "」。这部作品的本地资源缓存占用 " + size
+                            + "。清理后再次打开时需重新读取资源。原游戏文件和存档均会保留。",
+                            "清理缓存", "保留缓存", () -> clearMirror(tree), () -> {}, this::onTrackDialog);
+                });
+            } catch (IOException | RuntimeException error) {
+                LauncherWarning.CACHE_SIZE.report(error);
+            }
+        });
+    }
+
+    private void clearMirror(Uri tree) {
+        io.execute(() -> {
+            boolean cleared;
+            try {
+                SelenisHost.clearDocumentCache(this, tree);
+                cleared = true;
+            } catch (IOException | RuntimeException error) {
+                LauncherWarning.CACHE_CLEAR.report(error);
+                cleared = false;
+            }
+            String message = cleared ? "资源缓存已清理" : "未能清理全部缓存，请稍后重试";
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed())
+                    Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+            });
+        });
     }
 
     @Override
@@ -1740,6 +1812,7 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
                 skipNextResumeRefresh = true;
                 refreshStageUi();
             } catch (RuntimeException e) {
+                LauncherWarning.PICK_TREE.report(e);
                 Toast.makeText(this, "无法保留文件夹权限，请重新选择", Toast.LENGTH_LONG).show();
             }
             return;
@@ -1768,9 +1841,13 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
                         Toast.makeText(this, "所选文件夹未检测到官核存档（BOWS/BOWG/BOWX）", Toast.LENGTH_LONG).show();
                         return;
                     }
+                    if (!activeTree.equals(savedTree())) return;
                     SaveManagerDialog.showImportConfirmation(
                             this, theme, pickedLabel, scanned, currentIso,
-                            () -> onImportFromGameFolder(scanned, currentIso.hasSlotSaves()),
+                            () -> {
+                                if (activeTree.equals(savedTree()))
+                                    onImportFromGameFolder(scanned, scanned.conflictsWith(currentIso));
+                            },
                             this::onTrackDialog);
                 });
             });
@@ -1789,7 +1866,8 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
                         if (isFinishing() || isDestroyed()) return;
                         Toast.makeText(this,
                                 "已导出 " + res.filesCopied + " 个存档文件（含 " + res.slotCount + " 个槽位，"
-                                        + SaveManager.formatBytes(res.totalBytes) + "）",
+                                        + SaveManager.formatBytes(res.totalBytes) + "）"
+                                        + (res.subfolder.isEmpty() ? "" : "\n备份文件夹 " + res.subfolder),
                                 Toast.LENGTH_LONG).show();
                     });
                 } catch (IOException | RuntimeException error) {
@@ -1808,7 +1886,8 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
         try (Cursor c = getContentResolver().query(doc,
                 new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
             if (c != null && c.moveToFirst() && !c.isNull(0)) name = c.getString(0);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException error) {
+            LauncherWarning.TREE_LABEL.report(error);
         }
         return name;
     }
@@ -1920,7 +1999,8 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
                     list.add(new RecentEntry(uri, name, obj.optLong("lastUsed", 0L)));
                 }
             }
-        } catch (JSONException ignored) {
+        } catch (JSONException error) {
+            LauncherWarning.LIBRARY_READ.report(error);
         }
         return list;
     }
@@ -1934,7 +2014,8 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
                 obj.put("name", e.name);
                 obj.put("lastUsed", e.lastUsed);
                 array.put(obj);
-            } catch (JSONException ignored) {
+            } catch (JSONException error) {
+                LauncherWarning.LIBRARY_WRITE.report(error);
             }
         }
         preferences.edit().putString(KEY_RECENT, array.toString()).apply();
@@ -1979,7 +2060,8 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
         try {
             getContentResolver().releasePersistableUriPermission(
                     Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (SecurityException | IllegalArgumentException ignored) {
+        } catch (SecurityException | IllegalArgumentException error) {
+            LauncherWarning.TREE_RELEASE.report(error);
         }
     }
 
@@ -1998,7 +2080,9 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
             opts.inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, maxDim);
             opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
             return BitmapFactory.decodeFile(file.getPath(), opts);
-        } catch (RuntimeException | OutOfMemoryError ignored) {
+        } catch (RuntimeException | OutOfMemoryError error) {
+            if (error instanceof OutOfMemoryError) android.util.Log.w("Selenis", "COVER_MEMORY");
+            else LauncherWarning.COVER_FILE.report(error);
             return null;
         }
     }
@@ -2019,7 +2103,9 @@ public final class LauncherActivity extends Activity implements SettingsDialog.H
                 if (in == null) return null;
                 return BitmapFactory.decodeStream(in, null, opts);
             }
-        } catch (IOException | RuntimeException | OutOfMemoryError ignored) {
+        } catch (IOException | RuntimeException | OutOfMemoryError error) {
+            if (error instanceof OutOfMemoryError) android.util.Log.w("Selenis", "COVER_MEMORY");
+            else LauncherWarning.COVER_DOCUMENT.report(error);
             return null;
         }
     }

@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -36,6 +37,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.zip.DataFormatException;
+import java.util.zip.Inflater;
 
 /**
  * Save-mode coordinator and manual official/isolated save transfer engine.
@@ -71,8 +74,6 @@ final class SaveManager {
     private static final byte[] MAGIC_PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
     private static final byte[] MAGIC_JPG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
 
-    private static final Object STORE_MUTATION_LOCK = new Object();
-
     private static final Set<String> RESERVED_DEVICE_NAMES = new HashSet<>(Arrays.asList(
             "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CLOCK$"
     ));
@@ -104,13 +105,19 @@ final class SaveManager {
         final long size;
         final Uri safUri;
         final File localFile;
+        private final byte[] prefix;
 
-        DetectedFile(String name, FileKind kind, long size, Uri safUri, File localFile) {
+        DetectedFile(String name, FileKind kind, long size, Uri safUri, File localFile, byte[] prefix) {
             this.name = name;
             this.kind = kind;
             this.size = size;
             this.safUri = safUri;
             this.localFile = localFile;
+            this.prefix = prefix.clone();
+        }
+
+        DetectedFile(CandidateItem item, FileKind kind, byte[] prefix) {
+            this(item.name, kind, item.size, item.safUri, item.localFile, prefix);
         }
     }
 
@@ -138,7 +145,7 @@ final class SaveManager {
             this.hasPendingJournal = hasPendingJournal;
             this.manifestCorrupt = manifestCorrupt;
             this.sourceSubfolder = sourceSubfolder;
-            this.files = Collections.unmodifiableList(files);
+            this.files = Collections.unmodifiableList(new ArrayList<>(files));
         }
 
         static SaveSummary empty() {
@@ -157,6 +164,27 @@ final class SaveManager {
             return slotCount > 0;
         }
 
+        boolean fromSubfolder() {
+            return hasAnySaves() && sourceSubfolder != null && !sourceSubfolder.isEmpty();
+        }
+
+        boolean hasUnknownSizes() {
+            for (DetectedFile file : files) if (file.size < 0) return true;
+            return false;
+        }
+
+        /** A global bank or a saved Lua table can be the only record of progress. */
+        Set<String> conflictsWith(SaveSummary existing) {
+            if (existing == null || !existing.hasAnySaves()) return Collections.emptySet();
+            Set<String> local = new HashSet<>();
+            for (DetectedFile file : existing.files) local.add(file.name);
+            Set<String> conflicts = new TreeSet<>(UTF8_BYTE_ORDER);
+            for (DetectedFile file : files) {
+                if (local.contains(file.name)) conflicts.add(file.name);
+            }
+            return Collections.unmodifiableSet(conflicts);
+        }
+
         String shortBadge() {
             if (slotCount > 0) return slotCount + " 个槽位 · 共 " + files.size() + " 文件";
             if (!files.isEmpty()) return "0 个槽位 · " + files.size() + " 个系统文件";
@@ -173,11 +201,17 @@ final class SaveManager {
         final int filesCopied;
         final int slotCount;
         final long totalBytes;
+        final String subfolder;
 
         TransferResult(int filesCopied, int slotCount, long totalBytes) {
+            this(filesCopied, slotCount, totalBytes, "");
+        }
+
+        TransferResult(int filesCopied, int slotCount, long totalBytes, String subfolder) {
             this.filesCopied = filesCopied;
             this.slotCount = slotCount;
             this.totalBytes = totalBytes;
+            this.subfolder = subfolder;
         }
     }
 
@@ -223,6 +257,7 @@ final class SaveManager {
         try {
             docId = DocumentsContract.getTreeDocumentId(treeUri);
         } catch (IllegalArgumentException error) {
+            LauncherWarning.SAVE_TREE.report(error);
             return null;
         }
         return resolveExternalDocumentId(docId, primaryStorageCanonicalRoot());
@@ -233,6 +268,7 @@ final class SaveManager {
             File ext = Environment.getExternalStorageDirectory();
             return ext != null ? ext.getCanonicalFile() : null;
         } catch (IOException | RuntimeException error) {
+            LauncherWarning.SAVE_ROOT.report(error);
             return null;
         }
     }
@@ -272,6 +308,7 @@ final class SaveManager {
             if (!isValidIsolatedKey(target.getName())) return null;
             return target.isDirectory() ? target : null;
         } catch (IOException | RuntimeException error) {
+            LauncherWarning.SAVE_DIRECTORY.report(error);
             return null;
         }
     }
@@ -388,7 +425,7 @@ final class SaveManager {
                 default: others++; break;
             }
             totalBytes += len;
-            detected.add(new DetectedFile(name, kind, len, null, f));
+            detected.add(new DetectedFile(name, kind, len, null, f, header));
         }
         return new SaveSummary(slots, sys, pluto, thumbs, others, totalBytes,
                 pendingJournal, manifestCorrupt, SAVE_SUBDIR, detected);
@@ -410,19 +447,21 @@ final class SaveManager {
         return FileKind.OTHER_SAVE;
     }
 
-    /** Scan a local directory for official Android saves (BOWS/BOWG/BOWX/Pluto + paired thumbnails). */
+    // Choose one complete import source, never merge banks from different folders.
+    // A newly written system.dat at the root must not hide a child folder's slots.
     static SaveSummary scanLocalFolderForOfficialSaves(File folder) {
         if (folder == null || !folder.isDirectory()) return SaveSummary.empty();
-        SaveSummary rootScan = scanLocalDirExact(folder, "");
-        if (rootScan.hasAnySaves()) return rootScan;
+        SaveSummary fallback = scanLocalDirExact(folder, "");
+        if (fallback.hasSlotSaves()) return fallback;
         for (String sub : new String[]{"save", "savedata"}) {
             File child = new File(folder, sub);
             if (child.isDirectory()) {
                 SaveSummary subScan = scanLocalDirExact(child, sub);
-                if (subScan.hasAnySaves()) return subScan;
+                if (subScan.hasSlotSaves()) return subScan;
+                if (!fallback.hasAnySaves()) fallback = subScan;
             }
         }
-        return SaveSummary.empty();
+        return fallback;
     }
 
     private static SaveSummary scanLocalDirExact(File folder, String subLabel) {
@@ -438,7 +477,7 @@ final class SaveManager {
         return classifyOfficialCandidates(candidates, subLabel, (item, maxBytes) -> readFileHeader(item.localFile, maxBytes));
     }
 
-    /** Scan a SAF document tree for official Android saves (root first, then save/ or savedata/ fallback). */
+    /** Same single-directory priority as the local scanner, independent of the shared write path. */
     static SaveSummary scanSafTreeForOfficialSaves(Context context, Uri treeUri) {
         if (context == null || treeUri == null) return SaveSummary.empty();
         ContentResolver resolver = context.getContentResolver();
@@ -446,19 +485,21 @@ final class SaveManager {
         try {
             rootDocId = DocumentsContract.getTreeDocumentId(treeUri);
         } catch (IllegalArgumentException error) {
+            LauncherWarning.SAVE_SCAN.report(error);
             return SaveSummary.empty();
         }
         Map<String, String> childDirs = new LinkedHashMap<>();
-        SaveSummary rootScan = scanSafDirExact(resolver, treeUri, rootDocId, "", childDirs);
-        if (rootScan.hasAnySaves()) return rootScan;
+        SaveSummary fallback = scanSafDirExact(resolver, treeUri, rootDocId, "", childDirs);
+        if (fallback.hasSlotSaves()) return fallback;
         for (String sub : new String[]{"save", "savedata"}) {
             String subDocId = childDirs.get(sub);
             if (subDocId != null) {
                 SaveSummary subScan = scanSafDirExact(resolver, treeUri, subDocId, sub, null);
-                if (subScan.hasAnySaves()) return subScan;
+                if (subScan.hasSlotSaves()) return subScan;
+                if (!fallback.hasAnySaves()) fallback = subScan;
             }
         }
-        return SaveSummary.empty();
+        return fallback;
     }
 
     private static SaveSummary scanSafDirExact(ContentResolver resolver, Uri treeUri, String parentDocId,
@@ -492,14 +533,15 @@ final class SaveManager {
                 Uri docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
                 candidates.add(new CandidateItem(name, size, docUri, null));
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException error) {
+            LauncherWarning.SAVE_QUERY.report(error);
             return SaveSummary.empty();
         }
         return classifyOfficialCandidates(candidates, subLabel, (item, maxBytes) -> readUriHeader(resolver, item.safUri, maxBytes));
     }
 
     private static boolean isCandidateOfficialName(String name) {
-        if (name == null || name.isEmpty()) return false;
+        if (name == null || name.isEmpty() || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) return false;
         if (!isValidIsolatedKey(SAVE_SUBDIR + "/" + name)) return false;
         String lower = name.toLowerCase(Locale.ROOT);
         return lower.endsWith(".dat") || lower.endsWith(".png")
@@ -556,19 +598,19 @@ final class SaveManager {
                 slotStems.add(item.name.substring(0, item.name.length() - 4));
                 long sz = Math.max(0L, item.size);
                 totalBytes += sz;
-                accepted.put(item.name, new DetectedFile(item.name, FileKind.BOWS_SLOT, sz, item.safUri, item.localFile));
+                accepted.put(item.name, new DetectedFile(item, FileKind.BOWS_SLOT, header));
             } else if ("saveg.dat".equals(item.name) && matchesPrefix(header, header.length, 0, MAGIC_BOWG)) {
                 foundBow = true;
                 sys++;
                 long sz = Math.max(0L, item.size);
                 totalBytes += sz;
-                accepted.put(item.name, new DetectedFile(item.name, FileKind.BOWG_GLOBAL, sz, item.safUri, item.localFile));
+                accepted.put(item.name, new DetectedFile(item, FileKind.BOWG_GLOBAL, header));
             } else if ("system.dat".equals(item.name) && matchesPrefix(header, header.length, 0, MAGIC_BOWX)) {
                 foundBow = true;
                 sys++;
                 long sz = Math.max(0L, item.size);
                 totalBytes += sz;
-                accepted.put(item.name, new DetectedFile(item.name, FileKind.BOWX_SYSTEM, sz, item.safUri, item.localFile));
+                accepted.put(item.name, new DetectedFile(item, FileKind.BOWX_SYSTEM, header));
             } else {
                 remainingDats.add(item);
             }
@@ -587,7 +629,7 @@ final class SaveManager {
                     pluto++;
                     long sz = Math.max(0L, item.size >= 0 ? item.size : header.length);
                     totalBytes += sz;
-                    accepted.put(item.name, new DetectedFile(item.name, FileKind.PLUTO_TABLE, sz, item.safUri, item.localFile));
+                    accepted.put(item.name, new DetectedFile(item, FileKind.PLUTO_TABLE, header));
                 }
             }
         }
@@ -606,7 +648,7 @@ final class SaveManager {
                     thumbs++;
                     long sz = Math.max(0L, item.size);
                     totalBytes += sz;
-                    accepted.put(thumbName, new DetectedFile(thumbName, FileKind.THUMBNAIL, sz, item.safUri, item.localFile));
+                    accepted.put(thumbName, new DetectedFile(item, FileKind.THUMBNAIL, header));
                 }
             }
         }
@@ -743,11 +785,10 @@ final class SaveManager {
      */
     static TransferResult importOfficialSavesToIsolated(Context context, File storeDir,
                                                         SaveSummary sourceSummary,
-                                                        boolean allowOverwrite) throws IOException {
-        SelenisPlayerActivity.awaitSessionClosed();
+                                                        Set<String> approved) throws IOException {
         File stagingRoot = new File(context.getNoBackupFilesDir(), "save-import-stage");
         ContentResolver resolver = context.getContentResolver();
-        return importOfficialSavesToIsolatedCore(storeDir, stagingRoot, sourceSummary, allowOverwrite, file -> {
+        return importOfficialSavesToIsolatedCore(storeDir, stagingRoot, sourceSummary, approved, file -> {
             if (file.localFile != null) return new FileInputStream(file.localFile);
             if (file.safUri != null) {
                 InputStream in = resolver.openInputStream(file.safUri);
@@ -761,9 +802,64 @@ final class SaveManager {
     /** Pure filesystem + stream core for JVM regression tests and Android production use. */
     static TransferResult importOfficialSavesToIsolatedCore(File storeDir, File stagingRoot,
                                                             SaveSummary sourceSummary,
-                                                            boolean allowOverwrite,
+                                                            Set<String> approved,
                                                             StreamOpener opener) throws IOException {
-        return importOfficialSavesToIsolatedCore(storeDir, stagingRoot, sourceSummary, allowOverwrite, opener, -1);
+        return importOfficialSavesToIsolatedCore(storeDir, stagingRoot, sourceSummary, approved, opener, -1);
+    }
+
+    // Match the native v1003 envelope and verify the complete zlib stream, including
+    // its checksum. Do not allocate the declared output or interpret game variables.
+    private static void verifyBow(File file, String name, byte[] header, byte[] buffer) throws IOException {
+        if (header.length < 16 || readU32LE(header, 4) != 1003L)
+            throw new IOException("存档头不完整或版本不受支持：" + name);
+        long expected = readU32LE(header, 8);
+        if (expected < 8 || expected > 32L * 1024L * 1024L)
+            throw new IOException("存档解压长度无效：" + name);
+        Inflater inflater = new Inflater();
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new FileInputStream(file))) {
+            byte[] compressed = new byte[8192];
+            in.readFully(compressed, 0, 12);
+            long decoded = 0L;
+            while (!inflater.finished()) {
+                if (inflater.needsInput()) {
+                    int n = in.read(compressed);
+                    if (n <= 0) throw new IOException("存档内容不完整：" + name);
+                    inflater.setInput(compressed, 0, n);
+                }
+                int n = inflater.inflate(buffer);
+                decoded += n;
+                if (decoded > expected || (n == 0 && !inflater.finished() && !inflater.needsInput()))
+                    throw new IOException("存档压缩内容异常：" + name);
+            }
+            if (decoded != expected || inflater.getRemaining() != 0 || in.read() != -1)
+                throw new IOException("存档长度与文件头不一致：" + name);
+        } catch (DataFormatException invalid) {
+            throw new IOException("存档校验失败：" + name, invalid);
+        } finally {
+            inflater.end();
+        }
+    }
+
+    private static void verifyStaged(DetectedFile source, File staged, long written, byte[] buffer)
+            throws IOException {
+        if (written == 0 || written != staged.length() || (source.size >= 0 && written != source.size))
+            throw new IOException("存档大小与扫描结果不一致：" + source.name);
+        byte[] header = readFileHeader(staged, Math.max(source.prefix.length, 16));
+        if (!matchesPrefix(header, header.length, 0, source.prefix)
+                || classifyIsolatedFile(source.name, header, header.length, written) != source.kind)
+            throw new IOException("存档内容在扫描后发生变化：" + source.name);
+        switch (source.kind) {
+            case BOWS_SLOT:
+            case BOWG_GLOBAL:
+            case BOWX_SYSTEM:
+                verifyBow(staged, source.name, header, buffer);
+                break;
+            case PLUTO_TABLE:
+            case THUMBNAIL:
+                break;
+            default:
+                throw new IOException("无法识别存档类型：" + source.name);
+        }
     }
 
     /**
@@ -772,11 +868,12 @@ final class SaveManager {
      */
     static TransferResult importOfficialSavesToIsolatedCore(File storeDir, File stagingRoot,
                                                             SaveSummary sourceSummary,
-                                                            boolean allowOverwrite,
+                                                            Set<String> approved,
                                                             StreamOpener opener,
                                                             int failAfterCommitCountForTest) throws IOException {
-        synchronized (STORE_MUTATION_LOCK) {
-            if (storeDir == null || stagingRoot == null) throw new IOException("存档目录无效");
+        if (storeDir == null || stagingRoot == null) throw new IOException("存档目录无效");
+        try (SelenisPlayerActivity.StoreLease lease = SelenisPlayerActivity.reserveSaveTransfer(storeDir)) {
+            storeDir = lease.directory();
             if (sourceSummary == null || !sourceSummary.hasAnySaves()) {
                 throw new IOException("源目录中未检测到可导入的官核存档文件");
             }
@@ -788,9 +885,11 @@ final class SaveManager {
             if (existing.manifestCorrupt) {
                 throw new IOException("现有隔离库清单损坏，已中止导入以保护数据");
             }
-            if (!allowOverwrite && existing.hasSlotSaves()) {
-                throw new IOException("隔离库已有 " + existing.slotCount + " 个槽位存档，需要用户明确确认覆盖导入");
-            }
+            Set<String> conflicts = sourceSummary.conflictsWith(existing);
+            if (!conflicts.equals(approved))
+                throw new IOException("同名存档与确认内容不符，请重新扫描并确认覆盖");
+            if (sourceSummary.totalFiles() > MAX_FILES || sourceSummary.totalBytes > MAX_TOTAL_BYTES)
+                throw new IOException("导入文件数量或总容量超过限制");
 
             // Load existing manifest if store already exists; otherwise start fresh.
             IsolatedManifest manifest;
@@ -816,38 +915,41 @@ final class SaveManager {
             if (!stagingRoot.isDirectory() && !stagingRoot.mkdirs() && !stagingRoot.isDirectory()) {
                 throw new IOException("无法创建暂存目录");
             }
-            File batchStage = new File(stagingRoot, "batch-" + System.nanoTime());
-            if (!batchStage.mkdirs() && !batchStage.isDirectory()) {
-                throw new IOException("无法创建导入暂存目录");
-            }
+            File batchStage = Files.createTempDirectory(stagingRoot.toPath(), "batch-").toFile();
 
             Map<String, File> stagedFiles = new LinkedHashMap<>();
             long stagedBytes = 0L;
             int importedSlots = 0;
             byte[] buf = new byte[64 * 1024];
+            boolean retainBackup = false;
             try {
                 for (DetectedFile df : sourceSummary.files) {
                     String relKey = SAVE_SUBDIR + "/" + df.name;
-                    if (!isValidIsolatedKey(relKey)) {
+                    if (!isValidIsolatedKey(relKey) || !isCandidateOfficialName(df.name)
+                            || stagedFiles.containsKey(df.name)) {
                         throw new IOException("存档文件名不合法: " + df.name);
                     }
                     File tmp = new File(batchStage, "f-" + stagedFiles.size() + ".part");
                     long written = 0L;
                     try (InputStream in = opener.open(df); FileOutputStream out = new FileOutputStream(tmp)) {
+                        if (in == null) throw new IOException("无法读取源存档：" + df.name);
                         int n;
                         while ((n = in.read(buf)) != -1) {
+                            if (n == 0) throw new IOException("读取存档时中断：" + df.name);
                             written += n;
-                            if (written > MAX_FILE_BYTES) {
-                                throw new IOException("单个存档文件超过 64 MiB 限制: " + df.name);
-                            }
+                            if (written > MAX_FILE_BYTES || written > MAX_TOTAL_BYTES - stagedBytes
+                                    || (df.size >= 0 && written > df.size))
+                                throw new IOException("存档超过预期长度或容量限制：" + df.name);
                             out.write(buf, 0, n);
                         }
                         out.getFD().sync();
                     }
-                    stagedBytes += written;
-                    if (stagedBytes > MAX_TOTAL_BYTES) {
-                        throw new IOException("导入存档总大小超过隔离库 64 MiB 限额");
+                    verifyStaged(df, tmp, written, buf);
+                    if (df.size < 0 && (df.kind == FileKind.THUMBNAIL || df.kind == FileKind.PLUTO_TABLE)) {
+                        // No declared length or BOW checksum. Require a second, matching stream.
+                        verifyCopy(tmp, opener.open(df), written, buf);
                     }
+                    stagedBytes += written;
                     stagedFiles.put(df.name, tmp);
                     if (df.kind == FileKind.BOWS_SLOT) importedSlots++;
                 }
@@ -890,15 +992,20 @@ final class SaveManager {
                 File backupDir = new File(batchStage, "backup");
                 File saveDir = new File(storeDir, SAVE_SUBDIR);
                 Map<File, File> backups = new LinkedHashMap<>();
+                if (!conflicts.equals(sourceSummary.conflictsWith(inspectIsolatedStore(storeDir))))
+                    throw new IOException("暂存期间目标存档发生变化，请重新确认导入");
                 if (saveDir.isDirectory()) {
                     for (String name : stagedFiles.keySet()) {
                         File dest = new File(saveDir, name);
+                        if (dest.exists() && (!dest.isFile() || !conflicts.contains(name)))
+                            throw new IOException("目标存档发生变化：" + name);
                         if (dest.isFile()) {
                             if (!backupDir.isDirectory() && !backupDir.mkdirs() && !backupDir.isDirectory()) {
                                 throw new IOException("无法创建回滚备份目录");
                             }
-                            File bak = new File(backupDir, "bak-" + backups.size() + ".part");
+                            File bak = new File(backupDir, name);
                             copyFileSync(dest, bak, buf);
+                            if (bak.length() != dest.length()) throw new IOException("回滚副本不完整：" + name);
                             backups.put(dest, bak);
                         }
                     }
@@ -954,13 +1061,18 @@ final class SaveManager {
                     return new TransferResult(stagedFiles.size(), importedSlots, stagedBytes);
                 } catch (IOException | RuntimeException commitError) {
                     if (!ownerCommitted) {
-                        rollbackCommit(storeDir, lockFile, saveDir, backups, replacedDestFiles,
-                                createdDestFiles, createdSaveDir, createdLockFile, createdStoreDir);
+                        retainBackup = true;
+                        if (!rollbackCommit(storeDir, lockFile, saveDir, backups, replacedDestFiles,
+                                createdDestFiles, createdSaveDir, createdLockFile, createdStoreDir)) {
+                            throw new IOException("导入未完整回滚，已保留恢复目录 " + batchStage.getName()
+                                    + "，请勿清除应用数据", commitError);
+                        }
+                        retainBackup = false;
                     }
                     throw commitError;
                 }
             } finally {
-                deleteQuietly(batchStage);
+                if (!retainBackup) deleteQuietly(batchStage);
             }
         }
     }
@@ -975,120 +1087,157 @@ final class SaveManager {
         }
     }
 
-    private static void rollbackCommit(File storeDir, File lockFile, File saveDir,
+    private static boolean rollbackCommit(File storeDir, File lockFile, File saveDir,
                                        Map<File, File> backups, List<File> replacedDestFiles,
                                        List<File> createdDestFiles, boolean createdSaveDir,
                                        boolean createdLockFile, boolean createdStoreDir) {
+        boolean restored = true;
         for (File dest : createdDestFiles) {
-            try { dest.delete(); } catch (RuntimeException ignored) {}
+            try { Files.deleteIfExists(dest.toPath()); }
+            catch (IOException | RuntimeException failure) {
+                LauncherWarning.REMOVE_NEW_SAVE.report(failure);
+                restored = false;
+            }
         }
         for (File dest : replacedDestFiles) {
-            File bak = backups.get(dest);
-            if (bak != null && bak.isFile()) {
-                try { atomicMoveReplace(bak, dest); } catch (IOException | RuntimeException ignored) {}
+            try { atomicMoveReplace(backups.get(dest), dest); }
+            catch (IOException | RuntimeException failure) {
+                LauncherWarning.RESTORE_OLD_SAVE.report(failure);
+                restored = false;
             }
         }
-        if (createdSaveDir && saveDir.isDirectory()) {
-            String[] left = saveDir.list();
-            if (left != null && left.length == 0) saveDir.delete();
-        }
-        if (createdLockFile && lockFile.isFile()) {
-            lockFile.delete();
-        }
-        if (createdStoreDir && storeDir.isDirectory()) {
-            String[] left = storeDir.list();
-            if (left != null && left.length == 0) storeDir.delete();
+        if (createdSaveDir && !saveDir.delete()) restored = false;
+        if (createdLockFile && !lockFile.delete()) restored = false;
+        if (createdStoreDir && !storeDir.delete()) restored = false;
+        return restored;
+    }
+
+    private static SaveSummary exportSource(File directory) throws IOException {
+        SaveSummary source = inspectIsolatedStore(directory);
+        if (source.hasPendingJournal || source.manifestCorrupt)
+            throw new IOException("请先恢复隔离库，再导出存档");
+        if (!source.hasAnySaves()) throw new IOException("当前隔离存档库为空，没有可导出的存档文件");
+        if (source.totalFiles() > MAX_FILES || source.totalBytes > MAX_TOTAL_BYTES)
+            throw new IOException("存档库超过导出限额");
+        return source;
+    }
+
+    private static void writeCopy(DetectedFile file, OutputStream target, byte[] buffer) throws IOException {
+        if (target == null) throw new IOException("无法创建备份：" + file.name);
+        try (OutputStream out = target; InputStream in = new FileInputStream(file.localFile)) {
+            long remaining = file.size;
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                if (n == 0 || n > remaining) throw new IOException("源文件已变化：" + file.name);
+                out.write(buffer, 0, n);
+                remaining -= n;
+            }
+            if (remaining != 0) throw new IOException("源文件不完整：" + file.name);
         }
     }
 
-    /** Manually export isolated saves (<storeDir>/save/*) to a user-picked SAF directory. */
+    private static void verifyCopy(File original, InputStream copy, long length, byte[] buffer) throws IOException {
+        if (copy == null) throw new IOException("无法读回文件：" + original.getName());
+        try (InputStream in = copy; java.io.DataInputStream expected =
+                new java.io.DataInputStream(new FileInputStream(original))) {
+            byte[] other = new byte[buffer.length];
+            long remaining = length;
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                if (n == 0 || n > remaining) throw new IOException("文件长度异常：" + original.getName());
+                expected.readFully(other, 0, n);
+                for (int i = 0; i < n; ++i) {
+                    if (buffer[i] != other[i]) throw new IOException("文件校验失败：" + original.getName());
+                }
+                remaining -= n;
+            }
+            if (remaining != 0 || expected.read() != -1)
+                throw new IOException("文件内容不完整：" + original.getName());
+        }
+    }
+
+    private static boolean isEmptySafDirectory(ContentResolver resolver, Uri tree, String id) throws IOException {
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id);
+        try (Cursor c = resolver.query(children, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID},
+                null, null, null)) {
+            if (c == null) throw new IOException("无法检查备份目录");
+            return !c.moveToNext();
+        }
+    }
+
+    private static Uri createBackupDocument(ContentResolver resolver, Uri parent, String mime, String name)
+            throws IOException {
+        Uri created = DocumentsContract.createDocument(resolver, parent, mime, name);
+        if (created == null) throw new IOException("无法创建备份：" + name);
+        // Reject provider-renamed documents. A renamed file is not a usable native slot.
+        try (Cursor c = resolver.query(created, new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                null, null, null)) {
+            if (c == null || !c.moveToNext() || !name.equals(c.getString(0)))
+                throw new IOException("文件提供方未保留存档名称：" + name);
+        }
+        return created;
+    }
+
+    /** Never truncate a previous backup. Write to a fresh folder when the chosen folder isn't empty. */
     static TransferResult exportIsolatedSavesToSaf(Context context, File storeDir, Uri destTreeUri) throws IOException {
-        SelenisPlayerActivity.awaitSessionClosed();
-        SaveSummary isolated = inspectIsolatedStore(storeDir);
-        if (!isolated.hasAnySaves()) {
-            throw new IOException("当前隔离存档库为空，没有可导出的存档文件");
-        }
-        ContentResolver resolver = context.getContentResolver();
-        String rootDocId = DocumentsContract.getTreeDocumentId(destTreeUri);
-        Uri parentDocUri = DocumentsContract.buildDocumentUriUsingTree(destTreeUri, rootDocId);
-        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(destTreeUri, rootDocId);
-
-        Map<String, Uri> existingByName = new HashMap<>();
-        String[] cols = {
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE
-        };
-        try (Cursor c = resolver.query(childrenUri, cols, null, null, null)) {
-            while (c != null && c.moveToNext()) {
-                String id = c.getString(0);
-                String name = c.getString(1);
-                String mime = c.getString(2);
-                if (id != null && name != null && !DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                    existingByName.put(name, DocumentsContract.buildDocumentUriUsingTree(destTreeUri, id));
-                }
+        try (SelenisPlayerActivity.StoreLease lease = SelenisPlayerActivity.reserveSaveTransfer(storeDir)) {
+            SaveSummary source = exportSource(lease.directory());
+            ContentResolver resolver = context.getContentResolver();
+            String id = DocumentsContract.getTreeDocumentId(destTreeUri);
+            Uri parent = DocumentsContract.buildDocumentUriUsingTree(destTreeUri, id);
+            String subfolder = "";
+            if (!isEmptySafDirectory(resolver, destTreeUri, id)) {
+                subfolder = "Selenis-" + System.currentTimeMillis() + "-" + java.util.UUID.randomUUID().toString().substring(0, 8);
+                parent = createBackupDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, subfolder);
+                String childId = DocumentsContract.getDocumentId(parent);
+                if (id.equals(childId) || !isEmptySafDirectory(resolver, destTreeUri, childId))
+                    throw new IOException("无法建立独立备份目录");
             }
-        }
-
-        byte[] buf = new byte[64 * 1024];
-        int copied = 0;
-        int slots = 0;
-        long totalBytes = 0L;
-        for (DetectedFile df : isolated.files) {
-            if (df.localFile == null || !df.localFile.isFile()) continue;
-            Uri targetUri = existingByName.get(df.name);
-            if (targetUri == null) {
-                targetUri = DocumentsContract.createDocument(resolver, parentDocUri, mimeTypeFor(df.name), df.name);
-                if (targetUri == null) {
-                    throw new IOException("无法在目标目录创建文件: " + df.name);
+            byte[] buf = new byte[64 * 1024];
+            List<Uri> created = new ArrayList<>();
+            try {
+                for (DetectedFile df : source.files) {
+                    Uri item = createBackupDocument(resolver, parent, mimeTypeFor(df.name), df.name);
+                    created.add(item);
+                    writeCopy(df, resolver.openOutputStream(item, "w"), buf);
+                    verifyCopy(df.localFile, resolver.openInputStream(item), df.size, buf);
                 }
-            }
-            try (InputStream in = new FileInputStream(df.localFile);
-                 OutputStream out = resolver.openOutputStream(targetUri, "wt")) {
-                if (out == null) throw new IOException("无法写入目标文件: " + df.name);
-                int n;
-                while ((n = in.read(buf)) != -1) {
-                    out.write(buf, 0, n);
-                    totalBytes += n;
+            } catch (IOException | RuntimeException error) {
+                // Only documents created by this attempt are eligible for cleanup.
+                for (Uri item : created) {
+                    try { DocumentsContract.deleteDocument(resolver, item); }
+                    catch (IOException | RuntimeException cleanup) { error.addSuppressed(cleanup); }
                 }
+                throw error;
             }
-            copied++;
-            if (df.kind == FileKind.BOWS_SLOT) slots++;
+            return new TransferResult(source.totalFiles(), source.slotCount, source.totalBytes, subfolder);
         }
-        return new TransferResult(copied, slots, totalBytes);
     }
 
-    /** Pure local-directory export helper (for JVM regression testing and local backups). */
     static TransferResult exportIsolatedSavesToLocalDir(File storeDir, File destDir) throws IOException {
-        SaveSummary isolated = inspectIsolatedStore(storeDir);
-        if (!isolated.hasAnySaves()) {
-            throw new IOException("当前隔离存档库为空，没有可导出的存档文件");
-        }
-        if (!destDir.isDirectory() && !destDir.mkdirs() && !destDir.isDirectory()) {
-            throw new IOException("无法创建导出目录");
-        }
-        byte[] buf = new byte[64 * 1024];
-        int copied = 0;
-        int slots = 0;
-        long totalBytes = 0L;
-        for (DetectedFile df : isolated.files) {
-            if (df.localFile == null || !df.localFile.isFile()) continue;
-            File outFile = new File(destDir, df.name);
-            try (InputStream in = new FileInputStream(df.localFile);
-                 FileOutputStream out = new FileOutputStream(outFile)) {
-                int n;
-                while ((n = in.read(buf)) != -1) {
-                    out.write(buf, 0, n);
-                    totalBytes += n;
+        try (SelenisPlayerActivity.StoreLease lease = SelenisPlayerActivity.reserveSaveTransfer(storeDir)) {
+            SaveSummary source = exportSource(lease.directory());
+            Files.createDirectories(destDir.toPath());
+            byte[] buf = new byte[64 * 1024];
+            List<File> created = new ArrayList<>();
+            try {
+                for (DetectedFile file : source.files) {
+                    File target = new File(destDir, file.name);
+                    OutputStream out = Files.newOutputStream(target.toPath(), StandardOpenOption.CREATE_NEW);
+                    created.add(target);
+                    writeCopy(file, out, buf);
+                    verifyCopy(file.localFile, new FileInputStream(target), file.size, buf);
                 }
-                out.getFD().sync();
+            } catch (IOException | RuntimeException error) {
+                for (File target : created) {
+                    try { Files.deleteIfExists(target.toPath()); }
+                    catch (IOException | RuntimeException cleanup) { error.addSuppressed(cleanup); }
+                }
+                throw error;
             }
-            copied++;
-            if (df.kind == FileKind.BOWS_SLOT) slots++;
+            return new TransferResult(source.totalFiles(), source.slotCount, source.totalBytes);
         }
-        return new TransferResult(copied, slots, totalBytes);
     }
-
     static String formatBytes(long bytes) {
         if (bytes < 1024L) return bytes + " B";
         if (bytes < 1024L * 1024L) return String.format(Locale.ROOT, "%.1f KiB", bytes / 1024.0);
@@ -1121,11 +1270,12 @@ final class SaveManager {
             int offset = 0;
             while (offset < maxBytes) {
                 int n = in.read(buf, offset, maxBytes - offset);
-                if (n < 0) break;
+                if (n <= 0) break;
                 offset += n;
             }
             return offset == maxBytes ? buf : Arrays.copyOf(buf, offset);
-        } catch (IOException ignored) {
+        } catch (IOException error) {
+            LauncherWarning.SAVE_HEADER.report(error);
             return new byte[0];
         }
     }
@@ -1138,11 +1288,12 @@ final class SaveManager {
             int offset = 0;
             while (offset < maxBytes) {
                 int n = in.read(buf, offset, maxBytes - offset);
-                if (n < 0) break;
+                if (n <= 0) break;
                 offset += n;
             }
             return offset == maxBytes ? buf : Arrays.copyOf(buf, offset);
-        } catch (IOException | RuntimeException ignored) {
+        } catch (IOException | RuntimeException error) {
+            LauncherWarning.SAVE_DOCUMENT_HEADER.report(error);
             return new byte[0];
         }
     }

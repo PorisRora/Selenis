@@ -29,7 +29,9 @@ public final class GameInspection {
         /** Host SAF I/O or native invocation failed before receiving a valid kernel verdict. */
         HOST_IO_ERROR,
         /** Kernel returned empty, malformed, or unsupported-schema JSON. */
-        KERNEL_PROTOCOL_ERROR
+        KERNEL_PROTOCOL_ERROR,
+        /** A complete inspection needs a user-approved local copy of stream-only volumes. */
+        LOCAL_VOLUMES_REQUIRED
     }
 
     public final TransportState transportState;
@@ -243,6 +245,17 @@ public final class GameInspection {
                 "SAF_PERMISSION_LOST",
                 "系统目录只读权限已过期或被撤销，请重新授权文件夹。",
                 null);
+    }
+
+    static GameInspection needsLocalVolumes(int total, int pending, long bytes, boolean unknownLength) {
+        String size = unknownLength ? "部分分卷大小未知" :
+                "需要约 " + ((bytes + 1048575L) / 1048576L) + " MiB 本机空间";
+        return new GameInspection(TransportState.LOCAL_VOLUMES_REQUIRED, 0, false,
+                "pending_local_volumes", "unknown", "none", null, total, false,
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
+                Collections.emptyList(), "LOCAL_VOLUMES_REQUIRED",
+                pending + " 个分卷只能顺序读取，" + size + "。", null);
     }
 
     public static GameInspection hostIoError(String detail) {

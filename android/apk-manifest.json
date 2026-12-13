@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "release": "0.1.2",
+  "release": "0.1.3",
   "project_license": "GPL-3.0-or-later",
   "package_id": "org.selenis.player",
   "preview_package_id": "org.selenis.uipreview",
@@ -10,7 +10,7 @@
   "page_alignment_kib": 16,
   "signer_sha256": "9de19a4356f8c9d7526f9c6200883ef851dedfb28d602454fadf4ed9e0f89cef",
   "notice_inventory": "notice-inventory.json",
-  "notice_inventory_sha256": "c6508a3fd61a51fca3a9f42498ffdb6990055f615d1849a89e8eae1322bd4c3d",
+  "notice_inventory_sha256": "09121aa8ff7beb3072a60ab8ceec5f2415d660c2b7aa59818fef03a003c4f71d",
   "notice_file_count": 38,
   "native_api": {
     "activity_descriptors": {
@@ -85,12 +85,12 @@
   },
   "baseline_reference_native": {
     "libselenis_android.so": {
-      "bytes": 17436336,
-      "sha256": "54068dbbd5a695b31e63373d3460d322cd93ed8ac9ffb577d16e8bc5947ba702"
+      "bytes": 17454544,
+      "sha256": "e168cfc6acb5de1ac144b8d3957dfd61931d397db1553cbc6881cf6dc8fc9cad"
     },
     "libserica.so": {
-      "bytes": 918080,
-      "sha256": "2b51204b92b31f294eae2ea478862eac2ffea10c389f146b28ffa0364f92eb72"
+      "bytes": 923072,
+      "sha256": "ab55bbc4da9d4993e528ddeec81aa773ee37d9b6fa99abbaba48dbefd572a076"
     }
   }
 }

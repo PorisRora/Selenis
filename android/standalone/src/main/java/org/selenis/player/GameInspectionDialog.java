@@ -55,6 +55,8 @@ final class GameInspectionDialog {
                 return "待内核校验";
             case HOST_IO_ERROR:
                 return "目录读取失败";
+            case LOCAL_VOLUMES_REQUIRED:
+                return "需准备分卷 · " + info.packCount + " 卷";
             case KERNEL_PROTOCOL_ERROR:
                 return "校验结果异常";
             case KERNEL_VERIFIED:
@@ -107,6 +109,7 @@ final class GameInspectionDialog {
         if ("blocked_missing_entry".equals(info.status)) {
             return "未检出启动入口";
         }
+        if ("blocked_startup_configuration".equals(info.status)) return "启动配置不兼容";
         if ("blocked_invalid_mount".equals(info.status)) {
             return "目录挂载无效";
         }
@@ -116,6 +119,7 @@ final class GameInspectionDialog {
     static String conciseStageSubtitle(GameInspection info, boolean coverFromSave,
                                        boolean coverFromFolder, boolean hasSaves) {
         if (info == null) return "正在交由 Selenis 内核只读校验…";
+        if (info.transportState == GameInspection.TransportState.LOCAL_VOLUMES_REQUIRED) return info.detail;
         switch (info.transportState) {
             case PERMISSION_LOST:
                 return "系统只读授权已失效 · 请重新选择目录";
@@ -364,7 +368,13 @@ final class GameInspectionDialog {
                                          LinearLayout parent, GameInspection info) {
         int accent, fill, rim, iconRes;
         String headline;
-        if (info.transportState == GameInspection.TransportState.KERNEL_UNAVAILABLE) {
+        if (info.transportState == GameInspection.TransportState.LOCAL_VOLUMES_REQUIRED) {
+            accent = theme.warnAccent;
+            fill = theme.warnSoftBg;
+            rim = theme.warnRim;
+            iconRes = R.drawable.ic_info;
+            headline = "准备本地分卷后可继续校验";
+        } else if (info.transportState == GameInspection.TransportState.KERNEL_UNAVAILABLE) {
             accent = theme.sericaAccent;
             fill = theme.sericaSoftBg;
             rim = theme.sericaRim;
@@ -815,6 +825,8 @@ final class GameInspectionDialog {
                     + "待新版内核库合入后，此处将实时呈现平台列表、E-mote 演出与启动拦截状态。");
         } else if (info.transportState == GameInspection.TransportState.PERMISSION_LOST) {
             body.setText("系统已回收该游戏文件夹的 SAF 持久读取权限。请点击下方「重新选择目录」再次授予只读权限，既有私有存档不受影响。");
+        } else if (info.transportState == GameInspection.TransportState.LOCAL_VOLUMES_REQUIRED) {
+            body.setText("当前文件提供方只支持顺序读取。可返回启动页选择「准备分卷」后复检，或改用本机目录。");
         } else {
             body.setText("宿主尝试向内核递交只读句柄时遇到异常，已禁止启动以保护状态。请确认存储介质可用或重新选择游戏根目录。");
         }
@@ -1094,7 +1106,8 @@ final class GameInspectionDialog {
         if (raw == null) return "";
         try {
             return new JSONObject(raw).toString(2);
-        } catch (JSONException ignored) {
+        } catch (JSONException error) {
+            LauncherWarning.INSPECTION_JSON.report(error);
             return raw;
         }
     }

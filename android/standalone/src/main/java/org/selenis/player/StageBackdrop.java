@@ -250,7 +250,8 @@ final class StageBackdrop {
                 float scale = Settings.Global.getFloat(
                         getContext().getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
                 systemAnimationsEnabled = scale > 0f;
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException error) {
+                LauncherWarning.ANIMATION_SCALE.report(error);
                 systemAnimationsEnabled = true;
             }
         }

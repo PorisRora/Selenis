@@ -2,9 +2,9 @@
 
 Verifies:
 1. Strict javac compilation (-Xlint:all -Werror with zero warnings across ALL APK sources).
-2. APK/DEX/9-native-lib/38-notice/alignment/signature/10+3 JNI-symbol integrity
+2. APK/DEX/9-native-lib/38-notice/alignment/signature/11+3 JNI-symbol integrity
    against apk-manifest.json (zero dependency on historical preview APKs).
-3. Full JVM regression suite (475 assertions) executing the REAL compiled production classes
+3. Full JVM regression suite executing the REAL compiled production classes
    (GameDocuments, GameInspection, SelenisPlayerActivity, GameInspectionDialog, SaveManager, SelenisTheme)
    against real Linux POSIX FDs, AtomicFile, and org.json.
 """
@@ -114,6 +114,18 @@ public final class Uri {
 package android.provider;
 import android.net.Uri;
 public final class DocumentsContract {
+    public static String getDocumentId(Uri uri) {
+        String s = uri.toString();
+        return s.substring(s.lastIndexOf("/doc:") + 5);
+    }
+    public static Uri createDocument(android.content.ContentResolver resolver, Uri parent, String mime, String name)
+            throws java.io.FileNotFoundException {
+        return resolver.createDocument(parent, mime, name);
+    }
+    public static boolean deleteDocument(android.content.ContentResolver resolver, Uri uri)
+            throws java.io.FileNotFoundException {
+        return resolver.deleteDocument(uri);
+    }
     public static final class Document {
         public static final String COLUMN_DOCUMENT_ID = "document_id";
         public static final String COLUMN_DISPLAY_NAME = "_display_name";
@@ -156,6 +168,11 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.lang.reflect.Field;
 public final class ParcelFileDescriptor implements Closeable {
+    public static final int MODE_READ_ONLY = 0x10000000;
+    public static ParcelFileDescriptor open(File file, int mode) throws IOException {
+        if (mode != MODE_READ_ONLY) throw new AssertionError("mirror must be read only");
+        return new ParcelFileDescriptor(file);
+    }
     private final RandomAccessFile raf;
     private final FileDescriptor fileDescriptor;
     private final int fd;
@@ -291,6 +308,9 @@ import java.io.InputStream;
 import java.util.Collections;
 import java.util.List;
 public abstract class ContentResolver {
+    public java.io.OutputStream openOutputStream(Uri uri, String mode) throws FileNotFoundException { throw new FileNotFoundException(); }
+    public Uri createDocument(Uri parent, String mime, String name) throws FileNotFoundException { throw new FileNotFoundException(); }
+    public boolean deleteDocument(Uri uri) throws FileNotFoundException { throw new FileNotFoundException(); }
     public abstract Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder);
     public abstract ParcelFileDescriptor openFileDescriptor(Uri uri, String mode) throws FileNotFoundException;
     public abstract InputStream openInputStream(Uri uri) throws FileNotFoundException;
@@ -301,8 +321,21 @@ public abstract class ContentResolver {
 package android.content;
 import java.io.File;
 public abstract class Context {
+    public File getFilesDir() { return new File(getNoBackupFilesDir(), "privateFiles"); }
     public abstract ContentResolver getContentResolver();
     public abstract File getNoBackupFilesDir();
+}
+""",
+    "android/util/Log.java": r"""
+package android.util;
+public final class Log {
+    public static int warnings;
+    public static String last;
+    public static int w(String tag, String message) {
+        warnings++;
+        last = message;
+        return 0;
+    }
 }
 """,
     "android/util/AtomicFile.java": r"""
@@ -413,6 +446,7 @@ public final class HostRound2Tests {
         final Map<String, Node> byId = new LinkedHashMap<>();
         final Set<String> openedStreams = new LinkedHashSet<>();
         final List<ParcelFileDescriptor> openedPfs = new ArrayList<>();
+        final Set<String> pipes = new HashSet<>();
         final File noBackupDir;
 
         FakeSaf(File noBackupDir) {
@@ -439,7 +473,10 @@ public final class HostRound2Tests {
         }
 
         Node packFile(String name, File realFile) {
-            Node n = new Node(name, name, false, realFile.length(), 1000L, null, realFile);
+            return packFile(name, realFile, realFile.length(), 1000L);
+        }
+        Node packFile(String name, File realFile, Long size, Long modified) {
+            Node n = new Node(name, name, false, size, modified, null, realFile);
             byId.put(name, n);
             byId.get("root").children.add(n);
             return n;
@@ -495,6 +532,8 @@ public final class HostRound2Tests {
                     String id = s.substring(s.indexOf("/doc:") + 5);
                     Node n = byId.get(id);
                     if (n == null || n.backingPackFile == null) throw new FileNotFoundException(id);
+                    if (!pipes.isEmpty()) android.system.Os.forcePreadErrno = pipes.contains(id)
+                            ? android.system.OsConstants.ESPIPE : 0;
                     try {
                         ParcelFileDescriptor pfd = new ParcelFileDescriptor(n.backingPackFile);
                         openedPfs.add(pfd);
@@ -510,6 +549,8 @@ public final class HostRound2Tests {
                     String id = s.substring(s.indexOf("/doc:") + 5);
                     openedStreams.add(id);
                     Node n = byId.get(id);
+                    if (n != null && n.backingPackFile != null)
+                        return new java.io.FileInputStream(n.backingPackFile);
                     if (n == null || n.data == null) throw new FileNotFoundException("unexpected stream read: " + id);
                     return new ByteArrayInputStream(n.data);
                 }
@@ -521,7 +562,19 @@ public final class HostRound2Tests {
         }
     }
 
+    public static Context saveTree(File root, byte[] slot, byte[] system, int level) {
+        FakeSaf saf = new FakeSaf(root);
+        saf.file("root", "system.dat", system, (long)system.length, 1000L);
+        saf.dir("root", "save");
+        saf.dir("root", "savedata");
+        if (level >= 1) saf.file("savedata", "save0003.dat", slot, null, 1000L);
+        if (level >= 2) saf.file("save", "save0002.dat", slot, (long)slot.length, 1000L);
+        if (level >= 3) saf.file("root", "save0001.dat", slot, (long)slot.length, 1000L);
+        return saf.context();
+    }
+
     public static void runAll(File tempRoot) throws Exception {
+        testStoreExclusion(tempRoot);
         testMountInspectFilterMatrix();
         testForInspectPackOnlyAndNullArg(new File(tempRoot, "case-pack-only"));
         testForInspectParityAndPlaceholdersAndPrune(new File(tempRoot, "case-parity"));
@@ -530,11 +583,53 @@ public final class HostRound2Tests {
         testLaunchMountDebugParityAndIsolation(new File(tempRoot, "case-launch-parity"));
         testForInspectSizeCapsAndUnseekableAndCancellation(new File(tempRoot, "case-caps"));
         testOpenPackDirectFdNoProcReopen(new File(tempRoot, "case-direct-fd"));
+        AndroidStabilityTests.run(new File(tempRoot, "case-host-stability"));
         testInspectDocumentTreeHostGuards(new File(tempRoot, "case-guards"));
         testHostLifecycleAndAdaptiveHudMatrix();
         testDialogInputTouchTrackerAndBackPolicy();
         testGameInspectionParsingMatrix();
         testHostLibraryPathConfigurationAndLaunchConfig(new File(tempRoot, "case-lib-paths"));
+    }
+
+    private static void testStoreExclusion(File dir) throws Exception {
+        File game = new File(dir, "shared-store");
+        File other = new File(dir, "other-store");
+        try (SelenisPlayerActivity.StoreLease session =
+                SelenisPlayerActivity.reserveStore(game, true, () -> false, 0L)) {
+            eq(session.directory(), game.getCanonicalFile(), "canonical path");
+            check(!SelenisPlayerActivity.awaitSessionClosed(5L), "active launch observed");
+            boolean blocked = false;
+            try {
+                SelenisPlayerActivity.reserveStore(new File(game, "."), false, () -> false, 5L).close();
+            } catch (IOException expected) { blocked = true; }
+            check(blocked, "timed out transfer cannot start");
+            try (SelenisPlayerActivity.StoreLease independent = SelenisPlayerActivity.reserveSaveTransfer(other)) {
+                eq(independent.directory(), other.getCanonicalFile(), "independent stores are not serialized");
+            }
+            Thread.currentThread().interrupt();
+            blocked = false;
+            try { SelenisPlayerActivity.reserveSaveTransfer(game).close(); }
+            catch (IOException expected) { blocked = true; }
+            check(Thread.interrupted() && blocked, "transfer aborts and preserves interruption");
+        }
+        SelenisPlayerActivity.StoreLease transfer = SelenisPlayerActivity.reserveSaveTransfer(game);
+        try {
+            boolean blocked = false;
+            try { SelenisPlayerActivity.reserveStore(game, true, () -> false, 5L).close(); }
+            catch (IOException expected) { blocked = true; }
+            check(blocked, "new launch blocked during transfer");
+        } finally { transfer.close(); }
+        boolean cancelled = false;
+        try { SelenisPlayerActivity.reserveStore(game, true, () -> true, 0L).close(); }
+        catch (IOException expected) { cancelled = true; }
+        check(cancelled, "cancelled launch never claims access");
+        try (SelenisPlayerActivity.StoreLease replacement =
+                SelenisPlayerActivity.reserveStore(game, true, () -> false, 0L)) {
+            transfer.close();
+            eq(replacement.directory(), game.getCanonicalFile(), "lease reused after cancellation");
+            check(!SelenisPlayerActivity.awaitSessionClosed(0L), "double close leaves new owner intact");
+        }
+        check(SelenisPlayerActivity.awaitSessionClosed(0L), "released session observed");
     }
 
     private static void testHostLibraryPathConfigurationAndLaunchConfig(File dir) throws Exception {
@@ -1870,6 +1965,11 @@ public final class UiRound2Tests {
         testHonestUiLabelsAndMissingBreakdown();
         testThemesAndEffectModes();
         testLandscapeStageGeometry();
+        int warningCount = android.util.Log.warnings;
+        for (int i = 0; i < 3; ++i)
+            LauncherWarning.ANIMATION_SCALE.report(new IllegalStateException("private path"));
+        eq(android.util.Log.warnings, warningCount + 1, "launcher warnings are bounded");
+        eq(android.util.Log.last, "ANIMATION_SCALE java.lang.IllegalStateException", "launcher log privacy");
         testSaveManagerMatrix(new File(tmpDir, "save-manager"));
         System.out.println("ALL_ROUND2_JVM_TESTS_PASSED assertions=" + HostRound2Tests.assertions);
     }
@@ -1962,6 +2062,24 @@ public final class UiRound2Tests {
         return out;
     }
 
+    static byte[] bow(String magic, int marker) throws IOException {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        byte[] body = java.nio.ByteBuffer.allocate(28).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .putInt(marker).putInt(1).putInt(0).putInt(1).putInt(1).putInt(0).putInt(4).array();
+        bytes.write(java.nio.ByteBuffer.allocate(12).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .put(magic.getBytes(StandardCharsets.US_ASCII)).putInt(1003).putInt(body.length).array());
+        try (java.util.zip.DeflaterOutputStream zip = new java.util.zip.DeflaterOutputStream(bytes)) {
+            zip.write(body);
+        }
+        return bytes.toByteArray();
+    }
+
+    interface Transfer { void run() throws IOException; }
+    static void rejected(Transfer transfer, String label) {
+        try { transfer.run(); } catch (IOException expected) { check(true, label); return; }
+        throw new AssertionError("Unexpected transfer success: " + label);
+    }
+
     private static void testSaveManagerMatrix(File root) throws Exception {
         root.mkdirs();
 
@@ -2008,9 +2126,9 @@ public final class UiRound2Tests {
         // 3. Official save detection (BOWS + BOWG + BOWX + Pluto 64/32 + paired PNG/JPG, ignoring unrelated files)
         File officialDir = new File(root, "official-game");
         officialDir.mkdirs();
-        byte[] bowsBody = concat(new byte[]{'B', 'O', 'W', 'S', (byte) 0xEB, 0x03, 0, 0}, new byte[48]);
-        byte[] bowgBody = concat(new byte[]{'B', 'O', 'W', 'G', (byte) 0xEB, 0x03, 0, 0}, new byte[32]);
-        byte[] bowxBody = concat(new byte[]{'B', 'O', 'W', 'X', (byte) 0xEB, 0x03, 0, 0}, new byte[32]);
+        byte[] bowsBody = bow("BOWS", 0);
+        byte[] bowgBody = bow("BOWG", 0);
+        byte[] bowxBody = bow("BOWX", 0);
         byte[] pluto64 = concat(new byte[]{1, 0, 0, 0, 1, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0}, new byte[32]);
         byte[] pluto32 = concat(new byte[]{1, 0, 0, 0, 1, 0, 0, 0, 5, 0, 0, 0}, new byte[28]);
         byte[] pngBody = concat(new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'}, new byte[64]);
@@ -2042,7 +2160,7 @@ public final class UiRound2Tests {
         File storeDir = new File(root, "isolated-store");
         File stageDir = new File(root, "stage-outside-store");
         SaveManager.TransferResult safeRes = SaveManager.importOfficialSavesToIsolatedCore(
-                storeDir, stageDir, scanned, false, f -> new FileInputStream(f.localFile));
+                storeDir, stageDir, scanned, Collections.emptySet(), f -> new FileInputStream(f.localFile));
         eq(safeRes.filesCopied, 9, "safe import copied 9 files");
         eq(safeRes.slotCount, 2, "safe import counted 2 slots");
         File lockFile = new File(storeDir, SaveManager.LOCK_FILE);
@@ -2060,7 +2178,7 @@ public final class UiRound2Tests {
         boolean blockedWithoutConfirm = false;
         try {
             SaveManager.importOfficialSavesToIsolatedCore(
-                    storeDir, stageDir, scanned, false, f -> new FileInputStream(f.localFile));
+                    storeDir, stageDir, scanned, Collections.emptySet(), f -> new FileInputStream(f.localFile));
         } catch (IOException expected) {
             blockedWithoutConfirm = true;
         }
@@ -2074,15 +2192,17 @@ public final class UiRound2Tests {
         m1.files.add("screenshots/cap.png");
         Files.write(ownerFile.toPath(), SaveManager.encodeIsolatedManifest(m1.directories, m1.files));
 
+        Set<String> approved = scanned.conflictsWith(SaveManager.inspectIsolatedStore(storeDir));
+        eq(approved.size(), 9, "all matching save files shown");
         SaveManager.TransferResult overwriteRes = SaveManager.importOfficialSavesToIsolatedCore(
-                storeDir, stageDir, scanned, true, f -> new FileInputStream(f.localFile));
+                storeDir, stageDir, scanned, approved, f -> new FileInputStream(f.localFile));
         eq(overwriteRes.filesCopied, 9, "confirmed overwrite import copied 9 files");
         SaveManager.IsolatedManifest m2 = SaveManager.readIsolatedManifest(ownerFile);
         check(m2.files.contains("screenshots/cap.png"), "overwrite import preserved existing screenshots/cap.png in manifest");
         check(new File(ssDir, "cap.png").isFile(), "overwrite import preserved screenshots/cap.png on disk");
         eq(m2.files.size(), 10, "manifest now tracks 9 save files + 1 screenshot");
 
-        // 7. Existing isolated store with ONLY system files (0 slots) MUST still allow safe import (allowOverwrite=false)!
+        // 7. Even with no story slot, a collision needs explicit approval.
         File sysOnlyStore = new File(root, "sys-only-store");
         sysOnlyStore.mkdirs();
         new File(sysOnlyStore, SaveManager.LOCK_FILE).createNewFile();
@@ -2096,9 +2216,17 @@ public final class UiRound2Tests {
         SaveManager.SaveSummary sysIso = SaveManager.inspectIsolatedStore(sysOnlyStore);
         eq(sysIso.slotCount, 0, "system-only store has 0 slot saves");
         eq(sysIso.systemCount, 1, "system-only store has 1 system file");
-        SaveManager.TransferResult sysSafeRes = SaveManager.importOfficialSavesToIsolatedCore(
-                sysOnlyStore, stageDir, scanned, false, f -> new FileInputStream(f.localFile));
-        eq(sysSafeRes.filesCopied, 9, "safe import allowed when isolated store has 0 slots (only system.dat)");
+        eq(scanned.conflictsWith(sysIso), Collections.singleton("system.dat"), "system-only conflict");
+        rejected(() -> SaveManager.importOfficialSavesToIsolatedCore(
+                sysOnlyStore, stageDir, scanned, Collections.emptySet(), f -> new FileInputStream(f.localFile)),
+                "system-only overwrite without approval");
+        SaveManager.TransferResult confirmed = SaveManager.importOfficialSavesToIsolatedCore(
+                sysOnlyStore, stageDir, scanned, scanned.conflictsWith(sysIso), f -> new FileInputStream(f.localFile));
+        eq(confirmed.filesCopied, 9, "system-only conflict approved");
+        rejected(() -> SaveManager.importOfficialSavesToIsolatedCore(
+                sysOnlyStore, stageDir, scanned, scanned.conflictsWith(sysIso), f -> new FileInputStream(f.localFile)),
+                "stale approval cannot overwrite new conflicts");
+        SaveTransferTests.run(root, stageDir, storeDir, scanned);
 
         // 8. Export isolated saves to a fresh directory (never leaks .selenis-isolated-* metadata!)
         File exportDir = new File(root, "exported-saves");
@@ -2115,7 +2243,7 @@ public final class UiRound2Tests {
         boolean blockedByJournal = false;
         try {
             SaveManager.importOfficialSavesToIsolatedCore(
-                    storeDir, stageDir, scanned, true, f -> new FileInputStream(f.localFile));
+                    storeDir, stageDir, scanned, approved, f -> new FileInputStream(f.localFile));
         } catch (IOException expected) {
             blockedByJournal = true;
         }
@@ -2144,7 +2272,7 @@ public final class UiRound2Tests {
         boolean freshFailed = false;
         try {
             SaveManager.importOfficialSavesToIsolatedCore(
-                    rollbackFreshStore, stageDir, scanned, false, f -> new FileInputStream(f.localFile), 2);
+                    rollbackFreshStore, stageDir, scanned, Collections.emptySet(), f -> new FileInputStream(f.localFile), 2);
         } catch (IOException expected) {
             freshFailed = true;
         }
@@ -2153,12 +2281,12 @@ public final class UiRound2Tests {
 
         File rollbackPopStore = new File(root, "rollback-populated-store");
         SaveManager.importOfficialSavesToIsolatedCore(
-                rollbackPopStore, stageDir, scanned, false, f -> new FileInputStream(f.localFile));
+                rollbackPopStore, stageDir, scanned, Collections.emptySet(), f -> new FileInputStream(f.localFile));
         byte[] origOwnerBytes = Files.readAllBytes(new File(rollbackPopStore, SaveManager.OWNER_FILE).toPath());
         byte[] origSlotBytes = Files.readAllBytes(new File(rollbackPopStore, "save/SampleStory0001.dat").toPath());
         File officialDir2 = new File(root, "official-game-v2");
         officialDir2.mkdirs();
-        byte[] mutatedBows = concat(new byte[]{'B', 'O', 'W', 'S', (byte) 0xEB, 0x03, 0, 0}, "MUTATED_NEW_SLOT_BODY_1234567890".getBytes(StandardCharsets.UTF_8));
+        byte[] mutatedBows = bow("BOWS", 123);
         Files.write(new File(officialDir2, "SampleStory0001.dat").toPath(), mutatedBows);
         Files.write(new File(officialDir2, "SampleStory0099.dat").toPath(), mutatedBows);
         Files.write(new File(officialDir2, "saveg.dat").toPath(), bowgBody);
@@ -2166,7 +2294,8 @@ public final class UiRound2Tests {
         boolean overwriteFailedMid = false;
         try {
             SaveManager.importOfficialSavesToIsolatedCore(
-                    rollbackPopStore, stageDir, scanned2, true, f -> new FileInputStream(f.localFile), 2);
+                    rollbackPopStore, stageDir, scanned2, scanned2.conflictsWith(SaveManager.inspectIsolatedStore(rollbackPopStore)),
+                    f -> new FileInputStream(f.localFile), 2);
         } catch (IOException expected) {
             overwriteFailedMid = true;
         }
@@ -2711,6 +2840,10 @@ def main():
         f"serica={prod_rec['libserica_sha256'][:12]} prod_apk={prod_rec['sha256'][:12]}"
     )
 
+    verify_host_contracts(ajar, tools)
+
+
+def verify_host_contracts(ajar: Path, tools: Path):
     with tempfile.TemporaryDirectory(prefix="selenis-apk-verify-") as td:
         tmp = Path(td)
         gen = tmp / "gen"
@@ -2765,7 +2898,9 @@ def main():
         t2.write_text(TEST_UI_JAVA, "utf-8")
         subprocess.run(
             [str(JDK / "bin/javac"), "--release", "8", "-encoding", "UTF-8", "-Xlint:all", "-Werror",
-             "-classpath", f"{stub_cls}:{prod_cls}:{JSON_JAR}:{ajar}", "-d", str(test_cls), str(t1), str(t2)],
+             "-classpath", f"{stub_cls}:{prod_cls}:{JSON_JAR}:{ajar}", "-d", str(test_cls), str(t1), str(t2),
+             str(HERE.parent / "tests/android_host_contracts/SaveTransferTests.java"),
+             str(HERE.parent / "tests/android_host_contracts/AndroidStabilityTests.java")],
             check=True,
         )
 

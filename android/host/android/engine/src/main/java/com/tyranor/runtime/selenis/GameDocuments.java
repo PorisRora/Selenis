@@ -39,6 +39,15 @@ final class GameDocuments implements AutoCloseable {
     private final ContentResolver resolver;
     private final Uri tree;
     private final boolean inspectOnly;
+    private final boolean prepareVolumes;
+    private final File volumeDirectory;
+    private final List<File> transientVolumes = new ArrayList<>();
+    private final List<Volume> volumes = new ArrayList<>();
+    private int pendingVolumes;
+    private long pendingBytes;
+    private boolean unknownVolumeLength;
+    private static final long MAX_VOLUME_BYTES = 4L << 30;
+    private static final long SPACE_MARGIN = 16L << 20;
     private final AtomicFile index;
     private JSONObject old, next = new JSONObject();
     private final BooleanSupplier cancelled;
@@ -54,7 +63,7 @@ final class GameDocuments implements AutoCloseable {
     }
 
     GameDocuments(Context context, Uri tree, BooleanSupplier cancelled) throws IOException {
-        this(context, tree, cancelled, false);
+        this(context, tree, cancelled, false, false);
     }
 
     /** Lightweight read-only SAF mount for kernel nativeInspect (isolated under
@@ -64,13 +73,21 @@ final class GameDocuments implements AutoCloseable {
      * for loose .psb models under image/fg/ without copying model bodies or movie/.
      * Caller must close immediately after nativeInspect returns. */
     static GameDocuments forInspect(Context context, Uri tree, BooleanSupplier cancelled) throws IOException {
-        return new GameDocuments(context, tree, cancelled, true);
+        return forInspect(context, tree, cancelled, false);
     }
 
-    private GameDocuments(Context context, Uri tree, BooleanSupplier cancelled, boolean inspectOnly) throws IOException {
+    static GameDocuments forInspect(Context context, Uri tree, BooleanSupplier cancelled,
+                                    boolean prepareVolumes) throws IOException {
+        return new GameDocuments(context, tree, cancelled, true, prepareVolumes);
+    }
+
+    private GameDocuments(Context context, Uri tree, BooleanSupplier cancelled, boolean inspectOnly,
+                          boolean prepareVolumes) throws IOException {
         this.tree = tree;
         this.cancelled = cancelled != null ? cancelled : () -> false;
         this.inspectOnly = inspectOnly;
+        this.prepareVolumes = prepareVolumes;
+        volumeDirectory = new File(new File(context.getNoBackupFilesDir(), "game-volumes"), id(tree.toString()));
         resolver = context.getContentResolver();
         String mountBucket = inspectOnly ? "game-inspect" : "game-mounts";
         directory = new File(new File(context.getNoBackupFilesDir(), mountBucket), id(tree.toString()));
@@ -81,12 +98,21 @@ final class GameDocuments implements AutoCloseable {
         if (directory.isDirectory()) {
             try {
                 old = new JSONObject(new String(index.readFully(), StandardCharsets.UTF_8));
-            } catch (IOException | org.json.JSONException noIndex) { old = new JSONObject(); }
+            } catch (IOException | org.json.JSONException noIndex) {
+                // A missing index on the first mount is expected. A damaged one
+                // means we must rebuild and should make that cost diagnosable.
+                if (new File(directory, ".documents").exists()
+                        || new File(directory, ".documents.bak").exists())
+                    HostWarning.INVALID_MIRROR_INDEX.report(noIndex);
+                old = new JSONObject();
+            }
         } else {
             old = new JSONObject();
         }
         try {
             scan(DocumentsContract.getTreeDocumentId(tree), "", 0);
+            openVolumes();
+            check();
             if (!inspectOnly || directory.isDirectory()) {
                 // The provider may remove a loose file or start serving a former streamed
                 // archive as a descriptor. Remove only files in this dedicated resource mirror.
@@ -115,6 +141,12 @@ final class GameDocuments implements AutoCloseable {
 
     boolean hasLooseFiles() {
         return next.length() > 0;
+    }
+
+    GameInspection pendingInspection() {
+        if (pendingVolumes == 0) return null;
+        return GameInspection.needsLocalVolumes(packs.size() + pendingVolumes, pendingVolumes,
+                                               pendingBytes, unknownVolumeLength);
     }
 
     private static boolean pack(String key) {
@@ -216,9 +248,9 @@ final class GameDocuments implements AutoCloseable {
                 long modified = c.isNull(4) ? 0L : c.getLong(4);
                 boolean rootPack = depth == 0 && pack(name.toLowerCase(Locale.ROOT));
                 if (rootPack) {
-                    if (openPack(name, uri)) continue;
-                    // During quick inspection, never stream-copy unseekable multi-GB archives.
-                    if (inspectOnly) continue;
+                    if (volumes.size() >= 128) throw new IOException("游戏分卷过多");
+                    volumes.add(new Volume(name, child, uri, size, modified));
+                    continue;
                 }
                 boolean placeholder = inspectOnly && isInspectPlaceholder(path);
                 if (inspectOnly && !placeholder && size > INSPECT_MAX_FILE_BYTES) continue;
@@ -241,8 +273,45 @@ final class GameDocuments implements AutoCloseable {
         }
     }
 
+    private static final class Volume {
+        final String name, child, key;
+        final Uri uri;
+        final long size, modified;
+        Volume(String name, String child, Uri uri, long size, long modified) {
+            this.name = name;
+            this.child = child;
+            // Match packaged_game.cpp's ASCII-only folding.
+            char[] folded = name.toCharArray();
+            for (int i = 0; i < folded.length; ++i) {
+                if (folded[i] >= 'A' && folded[i] <= 'Z') folded[i] += 'a' - 'A';
+            }
+            key = new String(folded);
+            this.uri = uri;
+            this.size = size;
+            this.modified = modified;
+        }
+    }
+
+    // Do not offer to copy an unrelated archive when root.pfs wins.
+    // Only this unambiguous prefix is filtered here. Native mount still
+    // decides all other families, numeric precedence and duplicate ordinals.
+    private void openVolumes() throws IOException {
+        if (volumes.isEmpty()) return;
+        Set<String> namesSeen = new HashSet<>();
+        boolean unique = true;
+        for (Volume v : volumes) {
+            if (!namesSeen.add(v.key)) unique = false;
+        }
+        // Leave ambiguous names intact so the kernel can reject them.
+        boolean rootOnly = unique && namesSeen.contains("root.pfs");
+        for (Volume v : volumes) {
+            check();
+            if (rootOnly && !(v.key.startsWith("root.pfs") && v.key.lastIndexOf(".pfs") == 4)) continue;
+            if (!openPack(v.name, v.uri)) openLocalVolume(v.name, v.child, v.uri, v.size, v.modified);
+        }
+    }
+
     private boolean openPack(String name, Uri uri) throws IOException {
-        if (packs.size() >= 128) throw new IOException("游戏分卷过多");
         ParcelFileDescriptor p = resolver.openFileDescriptor(uri, "r");
         if (p == null) throw new IOException("无法打开 " + name);
         boolean kept = false;
@@ -254,9 +323,60 @@ final class GameDocuments implements AutoCloseable {
             return true;
         } finally {
             if (!kept) {
-                try { p.close(); } catch (IOException ignored) {}
+                closePack(p);
             }
         }
+    }
+
+    // A stream-only provider needs a local seekable file. A quick inspection
+    // never starts a large copy. Only cache whole volumes with a stable identity;
+    // stale or unknown metadata must not pin a different generation on launch.
+    private void openLocalVolume(String name, String child, Uri uri, long size, long modified)
+            throws IOException {
+        final boolean reusable = size >= 7 && modified > 0;
+        final File file = reusable ? new File(volumeDirectory,
+                id(child.length() + ":" + child + name.length() + ":" + name + ":" + size + ":" + modified)) : null;
+        if (file != null && file.isFile() && file.length() == size) {
+            keepVolume(name, file);
+            return;
+        }
+        // Direct launches must respect the same space and length limits as
+        // preparation. The native mount duplicates the descriptor before close.
+        if (size > MAX_VOLUME_BYTES) throw new IOException("单个分卷超过 4 GiB 限制");
+        if (inspectOnly && !prepareVolumes) {
+            ++pendingVolumes;
+            if (size < 0) unknownVolumeLength = true;
+            else pendingBytes += size;
+            return;
+        }
+        check();
+        if (!volumeDirectory.mkdirs() && !volumeDirectory.isDirectory())
+            throw new IOException("无法建立分卷缓存目录");
+        long limit = Math.min(MAX_VOLUME_BYTES, volumeDirectory.getUsableSpace() - SPACE_MARGIN);
+        if (limit < 7 || size > limit) throw new IOException("本机空间不足，无法准备分卷");
+        File temp = File.createTempFile(".volume-", ".partial", volumeDirectory);
+        try {
+            if (!streamTo(uri, temp, size, limit))
+                throw new IOException("分卷超出可用空间或大小上限");
+            if (temp.length() < 7) throw new IOException("游戏分卷不完整");
+            check();
+            if (file != null) {
+                atomicReplace(temp, file);
+                keepVolume(name, file);
+            } else {
+                keepVolume(name, temp);
+                transientVolumes.add(temp);
+            }
+        } finally {
+            if (!transientVolumes.contains(temp)) discardVolume(temp);
+        }
+    }
+
+    private void keepVolume(String name, File file) throws IOException {
+        byte[] key = name.getBytes(StandardCharsets.UTF_8);
+        ParcelFileDescriptor pack = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
+        packs.add(pack);
+        names.add(key);
     }
 
     /**
@@ -277,10 +397,12 @@ final class GameDocuments implements AutoCloseable {
                     return Os.pread(fd, tail, 0, 1, st.st_size - 1L) == 1;
                 } catch (ErrnoException e) {
                     if (e.errno == OsConstants.EINTR) continue;
+                    if (e.errno != OsConstants.ESPIPE) HostWarning.DOCUMENT_PROBE.report(e);
                     return false;
                 }
             }
         } catch (ErrnoException | InterruptedIOException | RuntimeException unavailable) {
+            HostWarning.DOCUMENT_PROBE.report(unavailable);
             return false;
         }
     }
@@ -290,23 +412,32 @@ final class GameDocuments implements AutoCloseable {
         ensureParentDirectory(parent);
         File temp = File.createTempFile(".import-", ".partial", parent);
         try {
-            long total = 0L;
-            try (InputStream in = resolver.openInputStream(uri); OutputStream out = new FileOutputStream(temp)) {
-                if (in == null) throw new IOException("无法读取 " + dest.getName());
-                int count;
-                while ((count = in.read(buffer)) != -1) {
-                    check();
-                    total += count;
-                    if (maxBytes >= 0L && total > maxBytes) {
-                        return false;
-                    }
-                    out.write(buffer, 0, count);
-                }
-            }
-            if (expected >= 0 && temp.length() != expected) throw new IOException("资源长度有变化，请重新打开");
+            if (!streamTo(uri, temp, expected, maxBytes)) return false;
             atomicReplace(temp, dest);
             return true;
         } finally { if (temp.exists()) temp.delete(); }
+    }
+
+    private boolean streamTo(Uri uri, File temp, long expected, long maxBytes) throws IOException {
+        check();
+        long total = 0L;
+        try (InputStream in = resolver.openInputStream(uri); OutputStream out = new FileOutputStream(temp)) {
+            if (in == null) throw new IOException("无法读取游戏资源");
+            for (;;) {
+                check();
+                int count = in.read(buffer);
+                if (count < 0) break;
+                if (count == 0) throw new IOException("文件提供方未返回数据");
+                if (expected >= 0 && count > expected - total)
+                    throw new IOException("资源长度有变化，请重新打开");
+                if (maxBytes >= 0 && count > maxBytes - total) return false;
+                out.write(buffer, 0, count);
+                total += count;
+            }
+        }
+        check();
+        if (expected >= 0 && temp.length() != expected) throw new IOException("资源长度有变化，请重新打开");
+        return true;
     }
 
     private void writeEmptyPlaceholder(File dest) throws IOException {
@@ -383,8 +514,69 @@ final class GameDocuments implements AutoCloseable {
         return result;
     }
 
+    private static void closePack(ParcelFileDescriptor fd) {
+        try { fd.close(); }
+        catch (IOException error) { HostWarning.DOCUMENT_CLOSE.report(error); }
+    }
+
+    private static void discardVolume(File file) {
+        if (file.exists() && !file.delete()) HostWarning.TEMP_VOLUME_DELETE.report(null);
+    }
+
+    // Only the disposable resource files under this tree's no-backup
+    // directories. Never enumerate files/selenis, an external tree, or a
+    // directory passed by the caller. An entry outside the mirror index is
+    // left alone, including any unexpected files in a managed directory.
+    static long resourceCache(Context context, String key, boolean remove) throws IOException {
+        if (!key.matches("[a-f0-9]{64}")) throw new IOException("无效的资源目录标识");
+        File root = context.getNoBackupFilesDir().getCanonicalFile();
+        long bytes = 0;
+        for (String bucket : new String[]{"game-volumes", "game-inspect", "game-mounts"}) {
+            File folder = new File(new File(root, bucket), key);
+            if (!folder.isDirectory()) continue;
+            if (!folder.equals(folder.getCanonicalFile())) throw new IOException("资源缓存目录指向了其他位置");
+            if (bucket.equals("game-volumes")) {
+                File[] files = folder.listFiles();
+                if (files == null) throw new IOException("无法读取分卷缓存");
+                for (File file : files) {
+                    // Hard process termination can strand a createTempFile
+                    // copy before the mount gets a chance to run its finally.
+                    if (file.getName().matches("[a-f0-9]{64}|[.]volume-[0-9]{1,20}[.]partial"))
+                        bytes += cachedFile(folder, file, remove);
+                }
+                continue;
+            }
+            File manifest = new File(folder, ".documents");
+            if (!Files.isRegularFile(manifest.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
+            if (manifest.length() > (16L << 20)) throw new IOException("资源索引过大，已保留缓存");
+            try {
+                JSONObject entries = new JSONObject(new String(Files.readAllBytes(manifest.toPath()), StandardCharsets.UTF_8));
+                for (Iterator<String> it = entries.keys(); it.hasNext();) {
+                    String path = it.next();
+                    if (!mountFull(path, false) && !mountInspect(path, false)) continue;
+                    bytes += cachedFile(folder, new File(folder, path), remove);
+                }
+            } catch (org.json.JSONException error) {
+                throw new IOException("资源索引损坏，无法核对缓存", error);
+            }
+        }
+        return bytes;
+    }
+
+    private static long cachedFile(File parent, File file, boolean remove) throws IOException {
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("清理已取消");
+        if (!file.toPath().startsWith(parent.toPath()) || !file.equals(file.getCanonicalFile()))
+            throw new IOException("资源缓存路径异常");
+        if (!Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) return 0;
+        long length = file.length();
+        if (remove) Files.delete(file.toPath());
+        return length;
+    }
+
     @Override public void close() {
-        for (ParcelFileDescriptor fd : packs) try { fd.close(); } catch (IOException ignored) {}
+        for (ParcelFileDescriptor fd : packs) closePack(fd);
+        for (File file : transientVolumes) discardVolume(file);
+        transientVolumes.clear();
         packs.clear();
     }
 }
