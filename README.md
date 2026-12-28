@@ -28,7 +28,7 @@
   </picture>
 </p>
 
-**Selenis（素月）** 是以 Rust 独立重写的开源 Artemis 视觉小说引擎播放器（5.2 万行 Rust + 1.5 万行 Android Java 宿主），通过版本化 C ABI 动态加载独立的纯 Rust E-mote 引擎 [Serica（轻绡）](https://github.com/PorisRora/Serica)。
+**Selenis（素月）** 是以 Rust 独立重写的开源 Artemis 视觉小说引擎播放器，搭配独立 Android Java 宿主，通过版本化 C ABI 按需加载纯 Rust E-mote 引擎 [Serica（轻绡）](https://github.com/PorisRora/Serica)。
 
 1.0.0 完全移除旧 C++ 运行时、`libc++_shared.so` 以及 `glslang` / `SPIRV-Cross` 着色器编译依赖。核心资源/存档层（`selenis-content`）与脚本/舞台运行时（`selenis-runtime`）均启用 `#![forbid(unsafe_code)]`，在单一确定性帧路径内依次完成输入处理、Lua 5.1 脚本执行、音视频时钟推进与 `CURRENT/NEXT` 舞台发布。
 
@@ -92,7 +92,7 @@
   </picture>
 </p>
 
-前景菜单覆盖舞台时，Selenis 通过矩形差集（`R_{i+1} = R_i \setminus A_i`）从全画布逐块扣除确定不透明区域。只要剩余区域非空（即便仅剩一列像素），仍完整保留后方绘制；仅当证明完全覆盖时才跳过被遮挡的角色纹理请求，同时保持动画时钟、事件命中与存档状态正常推进。[算法实现与单像素测试 →](src/gpu/coverage.rs)
+前景菜单覆盖舞台时，Selenis 通过矩形差集（$R_{i+1} = R_i \setminus A_i$）从全画布逐块扣除确定不透明区域。只要剩余区域非空（即便仅剩一列像素），仍完整保留后方绘制；仅当证明完全覆盖时才跳过被遮挡的角色纹理请求，同时保持动画时钟、事件命中与存档状态正常推进。[算法实现与单像素测试 →](src/gpu/coverage.rs)
 
 <details>
 <summary>查看三项底层实现细节 · NEON 透明影片、HLSL 寄存器检查、Pluto 与事务回滚</summary>

@@ -1,83 +1,60 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="464" viewBox="0 0 960 464" role="img" aria-label="Selenis 1.0.0 纯 Rust 引擎全栈架构">
-<title>Selenis 1.0.0 纯 Rust 引擎全栈架构</title>
-<defs>
-  <linearGradient id="bg" x2="1" y2=".6"><stop stop-color="#f1f7fd"/><stop offset="1" stop-color="#eef0fb"/></linearGradient>
-  <radialGradient id="g1"><stop stop-color="#678ed8" stop-opacity=".14"/><stop offset="1" stop-color="#678ed8" stop-opacity="0"/></radialGradient>
-  <radialGradient id="g2"><stop stop-color="#cca056" stop-opacity=".12"/><stop offset="1" stop-color="#cca056" stop-opacity="0"/></radialGradient>
-  <clipPath id="clip"><rect width="960" height="464" rx="22"/></clipPath>
-</defs>
-<g clip-path="url(#clip)">
-  <rect width="960" height="464" fill="url(#bg)"/>
-  <ellipse cx="100" cy="30" rx="300" ry="150" fill="url(#g1)"/>
-  <ellipse cx="880" cy="440" rx="280" ry="140" fill="url(#g2)"/>
-  <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" style="font-variant-numeric:tabular-nums">
-    <text x="32" y="40" font-size="21" font-weight="700" fill="#162642">Selenis 1.0.0 · 纯 Rust 引擎全栈架构</text>
-    <text x="928" y="39" font-size="13.5" font-weight="500" fill="#566a8a" text-anchor="end">单路径确定性调度 · 14 JNI + 5 回调 · 16 KiB 页对齐</text>
-    <path d="M32 56H928" stroke="#d0ddef" stroke-width="1"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="464" viewBox="0 0 960 464" role="img" aria-label="Selenis 1.0.0 模块架构图">
+<title>Selenis 1.0.0 模块架构</title>
+<rect width="960" height="464" rx="22" fill="#f1f6fc"/>
+<g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" style="font-variant-numeric:tabular-nums">
+  <text x="32" y="44" font-size="23" font-weight="650" fill="#192d4e">Selenis 1.0.0 · 模块分层架构</text>
+  <text x="928" y="44" font-size="16" font-weight="400" fill="#425775" text-anchor="end">单一帧路径 · 14 JNI + 5 回调 · 16 KiB 对齐</text>
+  <path d="M32 64H928" stroke="#d1deed"/>
 
-    <!-- Layer 1: Android Host -->
-    <rect x="32" y="70" width="896" height="72" rx="15" fill="#ffffff" stroke="#d0ddef" stroke-width="1"/>
-    <rect x="32" y="84" width="4" height="44" rx="2" fill="#3a5f9e"/>
-    <rect x="48" y="81" width="188" height="22" rx="11" fill="#eaf1fc"/>
-    <text x="142" y="96" font-size="12" font-weight="650" fill="#3a5f9e" text-anchor="middle">Android 宿主 · Java 15.2k LOC</text>
-    <text x="250" y="96" font-size="14.5" font-weight="700" fill="#162642">Launcher 启动器 · 四套主题 · 30–120 FPS 节拍 · SelenisHost 第三方 SDK</text>
-    <text x="48" y="124" font-size="12.5" fill="#566a8a">SAF 文档树授权与静态体检　·　隔离/共享存档备份与校验　·　FullscreenMovie 系统全屏播放（音/声像/跳转）　·　R8 收缩规则</text>
+  <!-- Layer 1 -->
+  <rect x="32" y="80" width="896" height="84" rx="16" fill="#ffffff" stroke="#cfdaeb"/>
+  <rect x="50" y="96" width="142" height="26" rx="13" fill="#eaf1fc"/>
+  <text x="121" y="114" font-size="14" font-weight="650" fill="#3762a8" text-anchor="middle">Android 宿主</text>
+  <text x="206" y="115" font-size="19" font-weight="650" fill="#192d4e">Java 启动器 · SAF 授权 · SelenisHost SDK</text>
+  <text x="50" y="147" font-size="15.5" fill="#4a5f7d">四套主题与 30–120 FPS 节拍　·　隔离/共享存档管理　·　系统全屏影片与 R8 规则</text>
 
-    <!-- Down arrows L1 -> L2 -->
-    <g stroke="#5e79a8" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".75">
-      <path d="M251 144v18m-5-5 5 5 5-5"/>
-      <path d="M709 144v18m-5-5 5 5 5-5"/>
-    </g>
-    <text x="480" y="157" font-size="11.5" font-weight="600" fill="#5e79a8" text-anchor="middle">JNI 安全边界（catch_unwind · 零异常/长跳越界）</text>
-
-    <!-- Layer 2: Safe Rust Core -->
-    <rect x="32" y="166" width="438" height="102" rx="15" fill="#ffffff" stroke="#d0ddef" stroke-width="1"/>
-    <rect x="32" y="182" width="4" height="70" rx="2" fill="#087479"/>
-    <rect x="48" y="178" width="214" height="21" rx="10.5" fill="#e4f5f4"/>
-    <text x="155.0" y="192.5" font-size="11.5" font-weight="650" fill="#087479" text-anchor="middle">selenis-content · forbid(unsafe)</text>
-    <text x="48" y="218" font-size="15" font-weight="700" fill="#162642">只读资源挂载与事务存档</text>
-    <text x="48" y="239" font-size="12.5" fill="#566a8a">PFS 分卷 / SAF 无状态定位读取 · 静态 PC 界面/影片自动映射</text>
-    <text x="48" y="258" font-size="12.5" fill="#566a8a">BOWS/BOWG v1003 + Pluto 循环对象图 · 日志事务原子写盘 SaveStore</text>
-    <rect x="490" y="166" width="438" height="102" rx="15" fill="#ffffff" stroke="#d0ddef" stroke-width="1"/>
-    <rect x="490" y="182" width="4" height="70" rx="2" fill="#087479"/>
-    <rect x="506" y="178" width="214" height="21" rx="10.5" fill="#e4f5f4"/>
-    <text x="613.0" y="192.5" font-size="11.5" font-weight="650" fill="#087479" text-anchor="middle">selenis-runtime · forbid(unsafe)</text>
-    <text x="506" y="218" font-size="15" font-weight="700" fill="#162642">单路径脚本与舞台运行时</text>
-    <text x="506" y="239" font-size="12.5" fill="#566a8a">mlua Lua 5.1 沙箱（禁用系统 IO/字节码）· ASB / IET 脚本前端</text>
-    <text x="506" y="258" font-size="12.5" fill="#566a8a">CURRENT / NEXT 严格发布 · debugSkip 回看重建 · 失败全量回滚</text>
-
-    <!-- Down arrows L2 -> L3 -->
-    <g stroke="#5e79a8" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".75">
-      <path d="M251 270v18m-5-5 5 5 5-5"/>
-      <path d="M709 270v18m-5-5 5 5 5-5"/>
-    </g>
-
-    <!-- Layer 3: GPU + Media -->
-    <rect x="32" y="290" width="438" height="102" rx="15" fill="#ffffff" stroke="#d0ddef" stroke-width="1"/>
-    <rect x="32" y="306" width="4" height="70" rx="2" fill="#6955a5"/>
-    <rect x="48" y="302" width="196" height="21" rx="10.5" fill="#f0ecfb"/>
-    <text x="146.0" y="316.5" font-size="11.5" font-weight="650" fill="#6955a5" text-anchor="middle">selenis-android · GPU &amp; Text</text>
-    <text x="48" y="342" font-size="15" font-weight="700" fill="#162642">零依赖特效转译与遮挡裁剪</text>
-    <text x="48" y="363" font-size="12.5" fill="#566a8a">纯 stdlib HLSL→GLSL ES 1.00（73 种 PC 特效 · 去除 glslang）</text>
-    <text x="48" y="382" font-size="12.5" fill="#566a8a">单像素缝隙矩形裁剪 · 分级图像缓存 · ttf-parser + ab_glyph</text>
-    <rect x="490" y="290" width="438" height="102" rx="15" fill="#ffffff" stroke="#d0ddef" stroke-width="1"/>
-    <rect x="490" y="306" width="4" height="70" rx="2" fill="#6955a5"/>
-    <rect x="506" y="302" width="204" height="21" rx="10.5" fill="#f0ecfb"/>
-    <text x="608.0" y="316.5" font-size="11.5" font-weight="650" fill="#6955a5" text-anchor="middle">selenis-media · Audio &amp; Video</text>
-    <text x="506" y="342" font-size="15" font-weight="700" fill="#162642">低延迟混音与 NEON 透明影片</text>
-    <text x="506" y="363" font-size="12.5" fill="#566a8a">lewton / hound → 48 kHz 固定栈混音 → AAudio 独立低延迟写入</text>
-    <text x="506" y="382" font-size="12.5" fill="#566a8a">ARM64 NEON 2×2 YUV420 遮罩融合 · 沙箱 FFmpeg AVIO（deny_io）</text>
-
-    <!-- Down arrow L3 -> L4 -->
-    <g stroke="#b87a24" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".82">
-      <path d="M480 394v16m-5-5 5 5 5-5"/>
-    </g>
-
-    <!-- Layer 4: Serica Plugin -->
-    <rect x="32" y="412" width="896" height="38" rx="13" fill="#f7fafe" stroke="#b87a24" stroke-width="1.2" stroke-opacity=".6"/>
-    <rect x="44" y="420" width="166" height="22" rx="11" fill="#fbf3e4"/>
-    <text x="127" y="435" font-size="11.5" font-weight="700" fill="#b87a24" text-anchor="middle">按需 dlopen · libserica.so</text>
-    <text x="224" y="435.5" font-size="13" font-weight="600" fill="#263957">Serica 1.0.0（serica_rust_v1）：纯 2D 零加载 · 多角色共享模型 · 并行预解 / 事务检查点 / 当前缓冲直绘</text>
+  <!-- Arrow 1 -> 2 -->
+  <g stroke="#556f96" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".75">
+    <path d="M250 166v20m-6-6 6 6 6-6"/>
+    <path d="M710 166v20m-6-6 6 6 6-6"/>
   </g>
+  <text x="480" y="182" font-size="14" font-weight="600" fill="#425775" text-anchor="middle">JNI 边界（catch_unwind）</text>
+
+  <!-- Layer 2 -->
+  <rect x="32" y="190" width="436" height="94" rx="16" fill="#ffffff" stroke="#cfdaeb"/>
+  <rect x="50" y="206" width="128" height="26" rx="13" fill="#e5f5f5"/>
+  <text x="114.0" y="224" font-size="14" font-weight="650" fill="#087479" text-anchor="middle">forbid(unsafe)</text>
+  <text x="192" y="225" font-size="18.5" font-weight="650" fill="#192d4e">selenis-content</text>
+  <text x="50" y="263" font-size="15.5" font-weight="400" fill="#4a5f7d">PFS / SAF 只读挂载 · PC 自动映射 · BOWS &amp; SaveStore</text>
+  <rect x="492" y="190" width="436" height="94" rx="16" fill="#ffffff" stroke="#cfdaeb"/>
+  <rect x="510" y="206" width="128" height="26" rx="13" fill="#e5f5f5"/>
+  <text x="574.0" y="224" font-size="14" font-weight="650" fill="#087479" text-anchor="middle">forbid(unsafe)</text>
+  <text x="652" y="225" font-size="18.5" font-weight="650" fill="#192d4e">selenis-runtime</text>
+  <text x="510" y="263" font-size="15.5" font-weight="400" fill="#4a5f7d">Lua 5.1 沙箱 · CURRENT/NEXT 舞台 · 回看与回滚</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <g stroke="#556f96" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".75">
+    <path d="M250 286v20m-6-6 6 6 6-6"/>
+    <path d="M710 286v20m-6-6 6 6 6-6"/>
+  </g>
+
+  <!-- Layer 3 -->
+  <rect x="32" y="310" width="436" height="94" rx="16" fill="#ffffff" stroke="#cfdaeb"/>
+  <rect x="50" y="326" width="112" height="26" rx="13" fill="#f1edfb"/>
+  <text x="106.0" y="344" font-size="14" font-weight="650" fill="#6955a5" text-anchor="middle">GPU &amp; Text</text>
+  <text x="176" y="345" font-size="18.5" font-weight="650" fill="#192d4e">图形与特效管线</text>
+  <text x="50" y="383" font-size="15.5" font-weight="400" fill="#4a5f7d">stdlib HLSL→GLSL ES · 遮挡裁剪 · 分级图像缓存</text>
+  <rect x="492" y="310" width="436" height="94" rx="16" fill="#ffffff" stroke="#cfdaeb"/>
+  <rect x="510" y="326" width="124" height="26" rx="13" fill="#f1edfb"/>
+  <text x="572.0" y="344" font-size="14" font-weight="650" fill="#6955a5" text-anchor="middle">selenis-media</text>
+  <text x="648" y="345" font-size="18.5" font-weight="650" fill="#192d4e">音频与透明影片</text>
+  <text x="510" y="383" font-size="15.5" font-weight="400" fill="#4a5f7d">48 kHz AAudio 混音 · NEON 遮罩影片 · 沙箱 FFmpeg</text>
+
+  <!-- Layer 4 -->
+  <g stroke="#b87424" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".8">
+    <path d="M480 406v14"/>
+  </g>
+  <rect x="32" y="420" width="896" height="34" rx="11" fill="#fbf3e4" stroke="#b87424" stroke-opacity=".45"/>
+  <text x="480" y="442.5" font-size="15" font-weight="650" fill="#b87424" text-anchor="middle">按需 dlopen · libserica.so（serica_rust_v1）：纯 2D 零加载 · 模型共享 · 并行预解与事务检查点</text>
 </g>
 </svg>

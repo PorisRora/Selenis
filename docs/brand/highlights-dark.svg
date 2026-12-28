@@ -1,48 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="316" viewBox="0 0 960 316" role="img" aria-label="Selenis 1.0.0 · 关键实测指标">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="364" viewBox="0 0 960 364" role="img" aria-label="Selenis 1.0.0 · 关键实测指标">
 <title>Selenis 1.0.0 · 关键实测指标</title>
-<defs>
-  <linearGradient id="bg" x2="1" y2=".5"><stop stop-color="#0d1a30"/><stop offset="1" stop-color="#19203d"/></linearGradient>
-  <radialGradient id="g1"><stop stop-color="#8cbdff" stop-opacity=".16"/><stop offset="1" stop-color="#8cbdff" stop-opacity="0"/></radialGradient>
-  <radialGradient id="g2"><stop stop-color="#fbeacf" stop-opacity=".13"/><stop offset="1" stop-color="#fbeacf" stop-opacity="0"/></radialGradient>
-  <clipPath id="clip"><rect width="960" height="316" rx="22"/></clipPath>
-</defs>
-<g clip-path="url(#clip)">
-  <rect width="960" height="316" fill="url(#bg)"/>
-  <ellipse cx="90" cy="28" rx="300" ry="150" fill="url(#g1)"/>
-  <ellipse cx="890" cy="296" rx="280" ry="140" fill="url(#g2)"/>
-  <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" style="font-variant-numeric:tabular-nums">
-    <text x="32" y="42" font-size="21" font-weight="700" fill="#f2f7ff">Selenis 1.0.0 · 关键实测指标</text>
-    <rect x="654" y="21" width="274" height="28" rx="14" fill="#1d3154"/>
-    <text x="791" y="40" font-size="13.5" font-weight="600" fill="#9cc5ff" text-anchor="middle">52k+ 行 Rust · 13 款样本实测</text>
-    <path d="M32 60H928" stroke="#2c4166" stroke-width="1"/>
-    <rect x="32" y="76" width="440" height="104" rx="16" fill="#14233d" stroke="#2a3e63" stroke-width="1"/>
-    <rect x="32" y="92" width="4" height="72" rx="2" fill="#78d8d1"/>
-    <rect x="50" y="90" width="154" height="23" rx="11.5" fill="#13363b"/>
-    <text x="127" y="106" font-size="12.5" font-weight="650" fill="#78d8d1" text-anchor="middle">PC 原包自动映射</text>
-    <text x="454" y="112" font-size="22" font-weight="750" fill="#78d8d1" text-anchor="end">2 作免补表</text>
-    <text x="50" y="140" font-size="14.5" font-weight="600" fill="#d8e4f7">官核退回游戏库 · 纯内存只读映射</text>
-    <text x="50" y="163" font-size="12.8" font-weight="400" fill="#92a9cc">《变态监狱》1600×900 · 《年下彼女》PC 菜单与影片</text>
-    <rect x="488" y="76" width="440" height="104" rx="16" fill="#14233d" stroke="#2a3e63" stroke-width="1"/>
-    <rect x="488" y="92" width="4" height="72" rx="2" fill="#8cbdff"/>
-    <rect x="506" y="90" width="154" height="23" rx="11.5" fill="#182e4f"/>
-    <text x="583" y="106" font-size="12.5" font-weight="650" fill="#8cbdff" text-anchor="middle">分级图像缓存</text>
-    <text x="910" y="112" font-size="22" font-weight="750" fill="#8cbdff" text-anchor="end">-2.16 GiB</text>
-    <text x="506" y="140" font-size="14.5" font-weight="600" fill="#d8e4f7">《拔作岛2》557 vs 2,765 MiB（-79.9%）</text>
-    <text x="506" y="163" font-size="12.8" font-weight="400" fill="#92a9cc">60 FPS 满帧 · 同槽重启冷读缩短 300 ms</text>
-    <rect x="32" y="194" width="440" height="104" rx="16" fill="#14233d" stroke="#2a3e63" stroke-width="1"/>
-    <rect x="32" y="210" width="4" height="72" rx="2" fill="#c6b7ff"/>
-    <rect x="50" y="208" width="154" height="23" rx="11.5" fill="#27234a"/>
-    <text x="127" y="224" font-size="12.5" font-weight="650" fill="#c6b7ff" text-anchor="middle">日志事务存档</text>
-    <text x="454" y="230" font-size="22" font-weight="750" fill="#c6b7ff" text-anchor="end">33.3 ms</text>
-    <text x="50" y="258" font-size="14.5" font-weight="600" fill="#d8e4f7">11 款同条件原包覆盖 9/11 低于官核（66.7 ms）</text>
-    <text x="50" y="281" font-size="12.8" font-weight="400" fill="#92a9cc">zlib-rs 分节压缩 · 写前日志与原子替换回滚</text>
-    <rect x="488" y="194" width="440" height="104" rx="16" fill="#14233d" stroke="#2a3e63" stroke-width="1"/>
-    <rect x="488" y="210" width="4" height="72" rx="2" fill="#f2cb8a"/>
-    <rect x="506" y="208" width="154" height="23" rx="11.5" fill="#382c1d"/>
-    <text x="583" y="224" font-size="12.5" font-weight="650" fill="#f2cb8a" text-anchor="middle">零依赖 HLSL 编译器</text>
-    <text x="910" y="230" font-size="22" font-weight="750" fill="#f2cb8a" text-anchor="end">73 种特效</text>
-    <text x="506" y="258" font-size="14.5" font-weight="600" fill="#d8e4f7">纯 stdlib 转译 GLSL ES · 双精度 RGB 0 差</text>
-    <text x="506" y="281" font-size="12.8" font-weight="400" fill="#92a9cc">移除 glslang 依赖 · 13/13 官核双向存档互读</text>
-  </g>
+<rect width="960" height="364" rx="22" fill="#101e35"/>
+<g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" style="font-variant-numeric:tabular-nums">
+  <text x="32" y="44" font-size="23" font-weight="650" fill="#f2f7ff">Selenis 1.0.0 · 关键实测指标</text>
+  <text x="928" y="44" font-size="16" font-weight="400" fill="#b8cae6" text-anchor="end">MuMu Android 15 · 13 款样本对照 Rev3294</text>
+  <path d="M32 64H928" stroke="#354b6e"/>
+  <rect x="32" y="82" width="436" height="118" rx="16" fill="#162742" stroke="#2e4466"/>
+  <g transform="translate(66 120)" stroke="#78d8d1" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M-10-8h7l2 3h11v13h-20z"/></g>
+  <text x="90" y="127" font-size="19" font-weight="650" fill="#eef4ff">PC 原包免补表</text>
+  <text x="446" y="128" font-size="25" font-weight="700" fill="#78d8d1" text-anchor="end">2 作直进</text>
+  <text x="54" y="170" font-size="16" font-weight="400" fill="#a9bddb">《变态监狱》《年下彼女》内存自动映射</text>
+  <rect x="492" y="82" width="436" height="118" rx="16" fill="#162742" stroke="#2e4466"/>
+  <g transform="translate(526 120)" stroke="#8cbdff" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="-10" y="-7" width="20" height="14" rx="2"/><path d="M-5-11v4M0-11v4M5-11v4M-5 7v4M0 7v4M5 7v4"/></g>
+  <text x="550" y="127" font-size="19" font-weight="650" fill="#eef4ff">分级图像缓存</text>
+  <text x="906" y="128" font-size="25" font-weight="700" fill="#8cbdff" text-anchor="end">-2.16 GiB</text>
+  <text x="514" y="170" font-size="16" font-weight="400" fill="#a9bddb">《拔作岛2》557 vs 2,765 MiB · 60 FPS</text>
+  <rect x="32" y="218" width="436" height="118" rx="16" fill="#162742" stroke="#2e4466"/>
+  <g transform="translate(66 256)" stroke="#c6b7ff" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M-10-10h15l5 5v15h-20zM-5-10v7h9v-7M-5 10V3H5v7"/></g>
+  <text x="90" y="263" font-size="19" font-weight="650" fill="#eef4ff">日志事务写档</text>
+  <text x="446" y="264" font-size="25" font-weight="700" fill="#c6b7ff" text-anchor="end">33.3 ms</text>
+  <text x="54" y="306" font-size="16" font-weight="400" fill="#a9bddb">覆盖停顿 9/11 低于官核（66.7 ms）</text>
+  <rect x="492" y="218" width="436" height="118" rx="16" fill="#162742" stroke="#2e4466"/>
+  <g transform="translate(526 256)" stroke="#f2cb8a" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M0-11 10-5v10L0 11-10 5V-5zM0-11v22M-10-5 10 5"/></g>
+  <text x="550" y="263" font-size="19" font-weight="650" fill="#eef4ff">stdlib HLSL 编译器</text>
+  <text x="906" y="264" font-size="25" font-weight="700" fill="#f2cb8a" text-anchor="end">73 种特效</text>
+  <text x="514" y="306" font-size="16" font-weight="400" fill="#a9bddb">无 glslang 依赖 · 双精度对照 RGB 0 差</text>
 </g>
 </svg>
