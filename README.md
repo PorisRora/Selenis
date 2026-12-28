@@ -1,192 +1,126 @@
-<div align="center">
+<p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/brand/logo-dark.svg">
-    <img src="./docs/brand/logo-light.svg" alt="Selenis" width="340">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/header-dark.svg">
+    <img src="docs/brand/header-light.svg" width="100%" alt="Selenis 素月">
   </picture>
+</p>
+<div align="center">
   <p><strong>在 Android 上玩 Artemis 视觉小说</strong></p>
-  <p>
-    <a href="https://github.com/PorisRora/Selenis/actions/workflows/ci.yml"><img src="https://github.com/PorisRora/Selenis/actions/workflows/ci.yml/badge.svg" alt="Selenis Linux CI"></a>
-    <a href="https://github.com/PorisRora/Selenis/releases/latest"><img src="https://img.shields.io/github/v/release/PorisRora/Selenis?color=557D85" alt="Latest Release"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL-3.0-or-later"></a>
-    <img src="https://img.shields.io/badge/C%2B%2B-17-00599C.svg" alt="C++17">
-    <img src="https://img.shields.io/badge/Android-ARM64%20API%2028%2B-3DDC84.svg" alt="Android ARM64 API 28+">
-  </p>
-  <p>
-    <strong><a href="https://github.com/PorisRora/Selenis/releases/download/v0.1.3/Selenis-player-arm64.apk">下载 v0.1.3 · Android ARM64</a></strong>
-    &nbsp;·&nbsp; <a href="https://github.com/PorisRora/Selenis/releases/tag/v0.1.3">更新说明</a>
-    &nbsp;·&nbsp; <a href="https://github.com/PorisRora/Selenis/releases/download/v0.1.3/SHA256SUMS.txt">SHA-256 校验和</a>
-  </p>
+  <p>Android 9+　·　ARM64　·　内置 <a href="https://github.com/PorisRora/Serica">Serica</a></p>
+  <p><a href="https://github.com/PorisRora/Selenis/releases/download/v1.0.0/Selenis-player-arm64.apk"><img src="docs/brand/download.svg" width="236" alt="下载 Selenis 1.0.0 安卓安装包"></a></p>
+  <p><a href="https://github.com/PorisRora/Selenis/releases/tag/v1.0.0">更新说明</a>　·　<a href="https://github.com/PorisRora/Selenis/releases/download/v1.0.0/SHA256SUMS.txt">校验和</a>　·　<a href="docs/COMPARISON.md">官核对比</a>　·　<a href="android/HOST.md">宿主接入</a></p>
 </div>
 
-**Selenis（素月）** 是开源的 Artemis 兼容播放器，内置 [Serica（轻绡）](https://github.com/PorisRora/Serica) 动态立绘支持。需要 Android 9 及以上的 ARM64 设备，游戏文件请自行准备。
+<p align="center">
+  <a href="docs/screens/moon.png"><img src="docs/screens/moon.png" width="49%" alt="月白主题，横屏启动器"></a>
+  <a href="docs/screens/iris.png"><img src="docs/screens/iris.png" width="49%" alt="星雾主题，横屏启动器"></a>
+</p>
 
-**v0.1.3** 改进了分卷读取、后台恢复和存档保护，降低了对白静置时的 CPU 占用，修正了 E-mote 动画时序。
+**Selenis（素月）** 是开源的 Artemis 兼容播放器。在手机上使用游戏原有的菜单、语音、回看和 E-mote 动态立绘。请自行准备有权使用的游戏文件。
 
 ## 开始游戏
 
-1. 安装 `Selenis-player-arm64.apk`，点「选择游戏文件夹」并授权访问游戏根目录。
-2. 保留原目录结构和全部分卷。若提示「准备分卷」，确认可用空间后继续。
-3. 检查通过后点「进入游戏」。首次使用建议选择默认的隔离模式。
+1. 把完整游戏目录放到手机上。保留所有 `.pfs` 分卷、脚本和影片的相对位置。
+2. 打开 Selenis，点 **选择文件夹**，授权包含游戏文件的目录。
+3. 查看 **游戏信息**。如果没有启动阻碍，点 **进入游戏**。下次可直接从 **游戏库** 打开。
 
-> GitHub 正式版可直接覆盖升级。如遇签名冲突，请先在原应用中导出隔离存档。
-
-| 深色主题 | 浅色主题 |
-| :---: | :---: |
-| ![深色主题](docs/screenshots/launcher-dark.png) | ![浅色主题](docs/screenshots/launcher-light.png) |
+> [!TIP]
+> **从旧版升级时请保留原应用。** 先在「存档」里导出备份，再用同一签名的 APK 覆盖安装。卸载应用会清除应用内的隔离存档。
 
 <details>
-<summary>查看存档设置与竖屏布局</summary>
+<summary>查看竖屏布局、主题与帧率设置</summary>
 
-<table>
-  <thead>
-    <tr>
-      <th align="center" width="78%">存档设置</th>
-      <th align="center" width="22%">竖屏</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="center" valign="middle" width="78%">
-        <a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="存档模式与管理" width="650"></a>
-      </td>
-      <td align="center" valign="middle" width="22%">
-        <a href="docs/screenshots/launcher-portrait.png"><img src="docs/screenshots/launcher-portrait.png" alt="竖屏启动台" width="150"></a>
-      </td>
-    </tr>
-  </tbody>
-</table>
+<p align="center">
+  <a href="docs/screens/portrait.png"><img width="31%" src="docs/screens/portrait.png" alt="竖屏启动器"></a>
+  <a href="docs/screens/themes.png"><img width="31%" src="docs/screens/themes.png" alt="外观设置中的四款主题与动效选项"></a>
+  <a href="docs/screens/playback.png"><img width="31%" src="docs/screens/playback.png" alt="播放设置中的帧率上限与动态立绘开关"></a>
+</p>
+
+在「设置 → 外观」选择月白、极光、星雾或曜黑。在「设置 → 播放」可以让帧率跟随系统，或选择 30、60、90、120 FPS 上限。实际帧率取决于设备与游戏内容。
 
 </details>
 
-## 存档管理
+## 选哪种存档模式？
 
-- **隔离模式（默认）** 将进度保存在应用私有目录。卸载或清除应用数据前，请先导出存档。
-- **官核模式** 直接读写游戏目录中的存档。需要可写路径与相应权限，建议先备份。
+| 模式 | 存放位置 | 适合 |
+| --- | --- | --- |
+| **隔离存档**（默认） | 应用私有目录 | 初次游玩。可手动导入原版进度，也能整组导出备份。 |
+| **官核共享** | 游戏的原存档目录 | 与原版播放器共用进度。需要可写目录和相应文件权限。 |
 
-切换模式会保留两边的进度。退出游戏后，可在「存档管理」中导入或导出。恢复备份时，选择实际存放 `.dat` 文件的目录。
+切换模式不会自动合并进度。迁移时请复制完整存档目录，部分游戏还依赖缩略图和 `saveg.dat` 等配套文件。
 
-## 与 Artemis 原版对比
+## 1.0.0 有什么变化？
 
-同一 E-mote 模型、相同操作下，v0.1.3 随包的 Serica 与原版在 **711 个采样点**上的受测动画状态均在容差内一致。整图渲染仍有像素差异。
+相较 [v0.1.3](https://github.com/PorisRora/Selenis/releases/tag/v0.1.3)，播放器内核已用 Rust 重写，保留原应用包名和存档位置。
 
-| 动画行为 | Selenis v0.1.3 | Artemis Rev3294 |
-| --- | :---: | :---: |
-| `Step` / `Skip` 当帧 | 保持原位 | 保持原位 |
-| 下一次有效推进 | 显示位移 | 显示位移 |
-| `Pass` 当帧 | 继续动画 | 继续动画 |
-| 口型过渡结束时的 `isAnimating()` | `false` | `false` |
+- **游戏兼容**　部分 PC 版缺少 Android 菜单资源时，可自动选用游戏自带的 PC 界面。启动检查通过仍需以游戏实际运行为准。
+- **播放与操作**　改进高刷新率屏幕支持，修复设置页漏点、跳过影片误触和回看后画面恢复问题。
+- **画面特效**　支持将一部分 PC 着色器转换为手机可运行的程序，包括双向模糊、透明遮罩和指定纹理槽位。开发期 73 种去重后的样本均在 Android 模拟器上验证了实际效果。[画面对照](docs/COMPARISON.md#pc-effects)
+- **加载与存档**　改进大图和角色模型加载，减少连续保存时的重复编码。读取标准存档时允许缺少槽位缩略图。
 
-### 本版游戏表现
+[完整变更](CHANGELOG.md) · [播放与存档边界](docs/PLAYER.md) · [着色器支持范围](docs/HLSL.md)
 
-| 场景 | Selenis v0.1.3 内核 |
-| --- | ---: |
-| 连续推进 45 次对白 | 平均 59.35 FPS |
-| 反复切设置页 | 最长呈现间隔中位数 58.3 ms |
-| 正文静置 30 秒 | 渲染线程占单核 8.82% / 9.73%（两款游戏） |
+## 在同一台设备上，与 Artemis Rev3294 对照
 
-数据来自 MuMu Android 15、60 Hz。游戏性能未与原版同条件复测，真机功耗待验。[详细结果](https://github.com/PorisRora/Selenis/releases/tag/v0.1.3)
+开发期抽测 13 款游戏，Selenis 全部能从原包进入正文。对照端 11 款可直接进入，另 2 款补充配置后完成存档互读。选取其中 3 款，各走完一条剧情路线。
 
-## 宿主集成和源码
+**读《拔作岛2》的同一份存档时，最长画面停顿的中位数短了 300 毫秒。** 切换《甜蜜女友3》的声音页时，Selenis 多停了约 33 毫秒。
 
-[Android 接入指南](docs/ANDROID_HOST_INTEGRATION.md) · [jniLibs 开发包](https://github.com/PorisRora/Selenis/releases/download/v0.1.3/selenis-v0.1.3-android-arm64-jniLibs.zip) · [第三方依赖源码](https://github.com/PorisRora/Selenis/releases/download/v0.1.3/selenis-v0.1.3-lgpl-corresponding-source.zip)
+下表记录操作期间**相邻画面的最长呈现间隔**。数据来自 0.2.1 各开发版与 Rev3294 在同一台 MuMu Android 15 上的测试。首行分别取 4 次和 3 次的中位数，其余每侧各一次。
 
-开发包包含 9 个 ARM64 动态库、7 份宿主 Java 源文件、R8 规则和许可声明。复现随包立绘库时，请在 [Serica v0.1.1](https://github.com/PorisRora/Serica/tree/cfa8d385816a5d7083efbc37df7ed28a72539298) 上应用 [对应补丁](https://github.com/PorisRora/Selenis/releases/download/v0.1.3/Serica-player-fixes.patch)。
+| 操作 | Selenis | Rev3294 |
+| --- | ---: | ---: |
+| 《拔作岛2》读取同一 01 槽 | **166.7 ms** | 466.7 ms |
+| 《甜蜜女友3》打开设置 | 50.0 ms | 50.0 ms |
+| 《甜蜜女友3》切到声音页 | 50.0 ms | **16.7 ms** |
+| 《常轨脱离》打开 SAVE 页 | **33.3 ms** | 50.0 ms |
 
-<details>
-<summary>引擎架构</summary>
+读回《ATRI》同一份 02 槽时，两张相隔约 22 秒的截图中，角色横坐标均与 Rev3294 一致。画面停顿与完整读档用时须分开看。1.0.0 未在实体手机上重跑这组对照。[测试口径与更多结果 →](docs/COMPARISON.md)
+
+## 打开菜单后，角色还需要重画吗？
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/brand/architecture-dark.svg">
-    <img src="./docs/brand/architecture-light.svg" alt="Selenis 引擎全栈架构" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/coverage-dark.svg">
+    <img src="docs/brand/coverage-light.svg" width="100%" alt="菜单有缝时继续绘制后方画面。只有完全覆盖后，才能省下被挡住的角色绘制。">
   </picture>
 </p>
 
-- **场景与输入**　图层树分别维护 `CURRENT` 和 `NEXT`，按脚本顺序发布变化。支持属性补间、规则图遮罩转场和 `debugSkip` 回看重建。
-- **渲染**　使用 `glslang`、`SPIRV-Tools` 和 `SPIRV-Cross` 将 HLSL 特效转译为 OpenGL ES 2.0 / 3.0 使用的 GLSL，保留 CPU 参考渲染器用于像素对照。
-- **图片、文字与影片**　使用 libdeflate 加速 PNG 解压，libjpeg-turbo 解码 JPEG，FreeType 处理文字与注音。FFmpeg 用于图层影片和全屏视频的软解回退。
-- **可选的 E-mote 支持**　Android 宿主在需要时加载 `libserica.so` 并校验 ABI。纯 2D 游戏无需加载该库。主引擎和立绘库均采用 GPL-3.0-or-later。
-- **Android 诊断**　调试面板显示提交帧率、P95、最长单帧耗时与原生堆占用。在静止画面上，播放器可以复用上次提交的画面。
-
-</details>
+Selenis 从完整画布开始，把前景中确定不透明的区域一块块减掉。**哪怕还剩一列像素，也要保留后方绘制。** 完全盖住时才省下不必要的角色纹理请求。动画时钟、按钮命中和存档状态仍然照常更新。
 
 <details>
-<summary>Android ARM64 构建与打包</summary>
+<summary>再看三处实现 · 透明影片、着色器和存读档</summary>
 
-Android 原生库使用 CMake 3.22+ 和 NDK r28，目标平台为 API 28，使用 `c++_shared`。下面只列主要构建选项。请先准备对应架构的第三方开发库、Android SDK、JDK 和 Python 3.11+。构建随包 Serica 时，在干净的 v0.1.1 源码上应用上文所列补丁。
+- **透明影片**　YUV 4:2:0 的四个相邻像素共享一组色度。播放器按 2 × 2 分块，在转换颜色时合并灰度遮罩，ARM64 可以用 NEON 同时处理多个像素。[色度与透明度](crates/selenis-media/src/video/chroma.rs)
+- **PC 特效**　把支持的 HLSL 片元程序翻译成 GLSL ES，同时处理采样方式与透明混合。复杂顶点变换等仍有限制。[支持范围](docs/HLSL.md)
+- **存读档**　存档时借用未变的场景和历史，同一次截图可复用同尺寸缩略图。读档先准备新状态，失败时回滚。[存档格式](crates/selenis-content/README.md) · [恢复与回滚](docs/PLAYER.md)
 
-```sh
-# 1. 构建并安装共享库版 libserica.so（含 GLES）
-cmake -S ../Serica -B build-android-serica -G Ninja \
-  -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
-  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=28 -DANDROID_STL=c++_shared \
-  -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG" \
-  -DSERICA_GLES=ON -DSERICA_THIN_LTO=ON -DCMAKE_INSTALL_PREFIX=dist-android-serica
-cmake --build build-android-serica --parallel
-cmake --install build-android-serica
-
-# 2. 构建 libselenis_android.so（编译期仅依赖 Serica::Headers，运行时按需 dlopen）
-cmake -S android/host/android/native -B build-android-player -G Ninja \
-  -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
-  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=28 -DANDROID_STL=c++_shared \
-  -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG" \
-  -DSELENIS_ANDROID_CORE_SOURCE="$PWD" -DSerica_DIR="$PWD/dist-android-serica/lib/cmake/Serica" \
-  -DSELENIS_THIN_LTO=ON -DSELENIS_GLES_RENDERER=ON -DSELENIS_HLSL=ON \
-  -DSELENIS_FREETYPE=ON -DSELENIS_JPEG=ON -DSELENIS_VIDEO_FFMPEG=ON -DSELENIS_PNG_LIBDEFLATE=ON
-cmake --build build-android-player --target selenis_android --parallel
-
-# 3. 剥离符号后打包并校验 APK（需通过环境变量提供签名密钥库，仓库不包含私钥。自签时加 --allow-custom-signer）
-export APK_KEYSTORE=/path/to/your.keystore
-export APK_KEY_ALIAS=your_alias
-
-# 从本地密钥管理工具设置 APK_KEYSTORE_PASSWORD，避免把密码写入脚本或历史记录。
-# SELENIS_ANDROID_COMPANION_LIBS 指向 jniLibs 开发包中的 jniLibs/arm64-v8a 目录。
-
-python3 -B android/build_ui_apk.py \
-  --so-path stripped/libselenis_android.so \
-  --serica-path stripped/libserica.so \
-  --companion-lib-dir "$SELENIS_ANDROID_COMPANION_LIBS" \
-  --out-dir out-apk \
-  --allow-custom-signer
-python3 -B android/verify_host_and_ui.py --out-dir out-apk --allow-custom-signer
-```
-
-强制 GLES2 对照目标仅在显式设置 `-DSELENIS_BUILD_GLES2_CONTROL=ON` 时编译，不属于正式发布配置。
+[覆盖算法与单像素缝隙测试](src/gpu/coverage.rs) · [Serica 的动态网格](https://github.com/PorisRora/Serica/blob/v1.0.0/docs/MESH.md)
 
 </details>
+
+## 给开发者
+
+把 [Android 宿主包](https://github.com/PorisRora/Selenis/releases/download/v1.0.0/selenis-v1.0.0-android-arm64-jniLibs.zip) 中的 Java、R8 规则和原生库整组更新。旧版 C++ 的 `libserica.so` 与新版接口不兼容。详见[第三方接入](android/HOST.md)。
 
 <details>
-<summary>桌面构建（Linux / Windows）</summary>
+<summary>从源码构建 · Rust、Android 与 FFmpeg</summary>
 
-需要 CMake 3.20+、C++17 编译器、线程库和 Iconv。根据启用的功能准备 EGL/GLES、FreeType、libjpeg-turbo、FFmpeg、glslang、SPIRV-Tools 和 SPIRV-Cross。
+在 Linux 或 WSL 下，将两个仓库按以下目录名并列检出。Selenis 编译时读取 Serica 的公开 ABI 定义，两个动态库分别构建。完整图形测试需要 Mesa、EGL 和 GLES。
 
 ```sh
-# 1. 构建并安装 Serica（可选，不用 E-mote 可省略并在下一步设 -DSELENIS_WITH_SERICA=OFF）
-cmake -S ../Serica -B build-serica -DCMAKE_BUILD_TYPE=Release -DSERICA_GLES=ON -DCMAKE_INSTALL_PREFIX=dist-serica
-cmake --build build-serica --parallel
-cmake --install build-serica
-
-# 2. 构建 Selenis
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-  -DSELENIS_WITH_SERICA=ON -DSerica_DIR="$PWD/dist-serica/lib/cmake/Serica" \
-  -DSELENIS_GLES_RENDERER=ON -DSELENIS_FREETYPE=ON -DSELENIS_JPEG=ON \
-  -DSELENIS_VIDEO_FFMPEG=ON -DSELENIS_HLSL=ON -DSELENIS_PNG_LIBDEFLATE=ON
-cmake --build build --config Release --parallel
+git clone --branch v1.0.0 --depth 1 https://github.com/PorisRora/Serica.git Serica-Rust
+git clone --branch v1.0.0 --depth 1 https://github.com/PorisRora/Selenis.git Selenis-Rust
+cd Selenis-Rust
+bash tools/cargo.sh test --workspace --locked --all-targets --all-features
 ```
 
-构建产物包括 `selenis` 命令行宿主与 `selenis_debug_host`。若使用 `-DSELENIS_WITH_SERICA=OFF`，引擎可完全独立构建并向脚本报告 `is_emote=0`。
+Android 构建还需要 JDK 17、Android SDK、NDK r28、Rust 的 `aarch64-linux-android` 目标和配套的 FFmpeg 头文件与动态库。参阅 [Android 构建说明](android/README.md) 和 [FFmpeg 对应源码](https://github.com/PorisRora/Selenis/releases/download/v1.0.0/selenis-v1.0.0-lgpl-corresponding-source.zip)。
+
+[资源与存档](crates/selenis-content/README.md) · [Lua 与图层](crates/selenis-runtime/README.md) · [音频与影片](crates/selenis-media/README.md) · [构建与测试](CONTRIBUTING.md)
 
 </details>
 
-[Linux CI](.github/workflows/ci.yml) · [Android 校验工具](android/verify_host_and_ui.py) · [宿主测试](tests/android_host_contracts) · [回看测试](tests/debug_skip)
+---
 
-## 已知限制
-
-- 缺少平台表或演出资源的游戏可能无法正常运行。当前不支持非空 `SIDE_PICTURE`、非零 `POWER_SAVING` 和启用 `NO_SAVE` 的配置。
-- 部分裁剪区域内的控件可能无法点击，极短按压可拖动的存档缩略图时也可能漏点。
-
-## 许可与第三方组件
-
-Selenis 源码采用 [GNU GPL-3.0-or-later](LICENSE)。第三方组件的版本、许可与来源保存在 [third_party](third_party/) 与 [Android 许可目录](android/assets/notices/)。分发包含动态链接 FFmpeg 或 GNU libiconv 的预编译包时，请一并提供对应源码和构建说明。
-
-本项目根据可观察到的脚本、资源、渲染与存档行为独立实现，不包含商业游戏脚本、图片、音频、个人存档或官方引擎二进制。
+[GPL-3.0-or-later](LICENSE) · [反馈问题](https://github.com/PorisRora/Selenis/issues) · [旧版 C++ 源码](https://github.com/PorisRora/Selenis/tree/legacy-cpp)

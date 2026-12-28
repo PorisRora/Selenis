@@ -1,0 +1,118 @@
+{
+  "FFmpeg": {
+    "version": "6.1.1",
+    "license": "LGPL-2.1-or-later",
+    "linkage": "five separate shared libraries",
+    "upstream": "https://ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz",
+    "notices": [
+      "ffmpeg/COPYING.LGPLv2.1",
+      "ffmpeg/LICENSE.md",
+      "ffmpeg/embedded-source-notices.txt"
+    ],
+    "source_sha256": "8684f4b00f94b85461884c3719382f1261f0d9eb3d59640a1f4ac0873616f968",
+    "shared_libraries": [
+      "libavcodec.so",
+      "libavformat.so",
+      "libavutil.so",
+      "libswresample.so",
+      "libswscale.so"
+    ],
+    "configured_features": [
+      "--disable-everything",
+      "--disable-programs",
+      "--disable-doc",
+      "--disable-network",
+      "--disable-autodetect",
+      "--disable-gpl",
+      "--disable-nonfree",
+      "--disable-x86asm",
+      "--enable-shared",
+      "--disable-static",
+      "--disable-avdevice",
+      "--disable-avfilter",
+      "--disable-postproc",
+      "--enable-avcodec",
+      "--enable-avformat",
+      "--enable-avutil",
+      "--enable-swscale",
+      "--enable-swresample",
+      "--enable-demuxer=ogg,mov,asf",
+      "--enable-parser=h264,hevc,mpeg4video,aac,vorbis,vc1",
+      "--enable-decoder=theora,h264,hevc,mpeg4,aac,vorbis,opus,pcm_s16le,wmv3,wmav2,wmalossless,wmapro",
+      "--extra-cflags=-O2"
+    ],
+    "enabled_components": {
+      "decoder": [
+        "aac",
+        "h263",
+        "h264",
+        "hevc",
+        "mpeg4",
+        "opus",
+        "pcm_s16le",
+        "theora",
+        "vc1",
+        "vorbis",
+        "vp3",
+        "wmalossless",
+        "wmapro",
+        "wmav2",
+        "wmv3"
+      ],
+      "demuxer": [
+        "asf",
+        "mov",
+        "ogg"
+      ],
+      "parser": [
+        "aac",
+        "h263",
+        "h264",
+        "hevc",
+        "mpeg4video",
+        "vc1",
+        "vorbis"
+      ],
+      "encoder": [],
+      "muxer": [],
+      "protocol": [],
+      "filter": [],
+      "hwaccel": []
+    },
+    "cross_compile": [
+      "--target-os=android",
+      "--arch=aarch64",
+      "--enable-cross-compile",
+      "--prefix=/usr",
+      "--cc=aarch64-linux-android28-clang",
+      "--cxx=aarch64-linux-android28-clang++",
+      "--ar=llvm-ar",
+      "--ranlib=llvm-ranlib",
+      "--nm=llvm-nm",
+      "--strip=llvm-strip",
+      "--extra-ldflags=-Wl,-z,max-page-size=16384"
+    ]
+  },
+  "GNU libiconv": {
+    "version": "1.17",
+    "license": "LGPL-2.1-or-later",
+    "linkage": "dynamic libiconv.so",
+    "upstream": "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.17.tar.gz",
+    "notices": [
+      "libiconv/COPYING.LIB",
+      "libiconv/authors.txt",
+      "libiconv/localcharset.txt"
+    ],
+    "source_sha256": "8f74213b56238c85a50a5329f77e06198771e70dd9a739779f4c02f65d971313"
+  },
+  "Android NDK runtimes": {
+    "version": "28.0.13004108",
+    "license": "LLVM and component notices as distributed by the NDK",
+    "linkage": "Android r28 compiler runtime notices. libc++_shared is conditional on DT_NEEDED.",
+    "upstream": "https://github.com/android/ndk/releases/tag/r28",
+    "notices": [
+      "android/Android-NDK.txt",
+      "android/Android-toolchain.txt"
+    ]
+  }
+}

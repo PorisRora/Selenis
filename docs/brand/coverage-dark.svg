@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="248" viewBox="0 0 1000 248" role="img" aria-label="从不透明面板计算还能看见的底图">
+  <title>覆盖判断。蓝色面板完全遮挡背景才可以略过背后的角色绘制。</title>
+  <defs>
+    <linearGradient id="night" x2="1" y2=".8"><stop stop-color="#172850"/><stop offset="1" stop-color="#564584"/></linearGradient>
+    <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#65bbdf"/><stop offset="1" stop-color="#375c9e"/></linearGradient>
+    <clipPath id="window"><rect width="276" height="142" rx="11"/></clipPath>
+    <g id="scene">
+      <path fill="url(#night)" d="M0 0h276v142H0z"/>
+      <path d="M168 20a42 42 0 1 0 32 47 36 36 0 1 1-32-47" fill="#fff5ce"/>
+      <path d="M0 139 L0 91 37 71 93 107 155 76 222 99 260 62 276 68 276 142Z" fill="#525d95"/>
+      <path d="M0 141 L0 100 78 119 108 102 159 116 218 109 276 100 276 142Z" fill="url(#sea)"/>
+      <g fill="#e0f9ff"><circle cx="54" cy="29" r="1.6"/><circle cx="94" cy="39" r="1"/><circle cx="196" cy="24" r="2"/><circle cx="226" cy="57" r="1.5"/></g>
+    </g>
+    <g id="menu"><rect width="136" height="142" fill="#203857"/>
+      <rect x="13" y="18" width="54" height="7" rx="3" fill="#78a7ff"/>
+      <rect x="13" y="45" width="110" height="30" rx="5" fill="#78a7ff" opacity=".14"/>
+      <rect x="13" y="85" width="110" height="30" rx="5" fill="#78a7ff" opacity=".14"/>
+      <path d="M26 60h51m-51 40h69" stroke="#78a7ff" opacity=".64" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <rect width="1000" height="248" rx="20" fill="#131e34"/>
+  <g transform="translate(32 25)">
+    <g clip-path="url(#window)">
+      <use xlink:href="#scene"/>
+    </g>
+    <rect x=".6" y=".6" width="274.8" height="140.8" stroke="#78a7ff" stroke-width="1.3" rx="11" fill="none" opacity=".58"/>
+    <g text-anchor="middle" font-family="-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+      <text x="138" y="176" font-weight="600" font-size="22" fill="#eff3ff">原始画面</text>
+      <text x="138" y="202" font-size="17" fill="#b4c8eb">保留角色与背景</text>
+    </g>
+  </g>
+  <g transform="translate(364 25)">
+    <g clip-path="url(#window)">
+      <use xlink:href="#scene"/>
+      <use xlink:href="#menu"/><use xlink:href="#menu" x="152"/>
+      <path d="M136 0v142M152 0v142" stroke="#ffcb80" stroke-width="2"/>
+    </g>
+    <rect x=".6" y=".6" width="274.8" height="140.8" stroke="#ffcb80" stroke-width="1.3" rx="11" fill="none" opacity=".58"/>
+    <g text-anchor="middle" font-family="-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+      <text x="138" y="176" font-weight="600" font-size="22" fill="#eff3ff">仍有空隙</text>
+      <text x="138" y="202" font-size="17" fill="#b4c8eb">继续绘制后方内容</text>
+    </g>
+  </g>
+  <g transform="translate(696 25)">
+    <g clip-path="url(#window)">
+      <use xlink:href="#scene"/>
+      <use xlink:href="#menu"/><use xlink:href="#menu" x="136"/>
+      <rect x="271" width="5" height="142" fill="#203857"/><path d="M136 0v142" stroke="#78a7ff" opacity=".3"/>
+    </g>
+    <rect x=".6" y=".6" width="274.8" height="140.8" stroke="#75d5c4" stroke-width="1.3" rx="11" fill="none" opacity=".58"/>
+    <g text-anchor="middle" font-family="-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+      <text x="138" y="176" font-weight="600" font-size="22" fill="#eff3ff">完整覆盖</text>
+      <text x="138" y="202" font-size="17" fill="#b4c8eb">省去被挡住的绘制</text>
+    </g>
+  </g>
+  <path fill="none" d="M324 96h24l-7-7m7 7-7 7M656 96h24l-7-7m7 7-7 7" stroke="#b4c8eb" stroke-width="2" opacity=".55"/>
+</svg>

@@ -1,0 +1,33 @@
+{
+  "SelenisPlayerActivity": {
+    "native": {
+      "nativeCreate": "([B[BZ[[B[I)J",
+      "nativeDebugInfo": "(J)[B",
+      "nativeDestroy": "(J)V",
+      "nativeDialog": "(JJZ[B)V",
+      "nativeForeground": "(JZ)V",
+      "nativeFrame": "(J)Z",
+      "nativeInspect": "([B[[B[I)[B",
+      "nativeKey": "(JIZ)V",
+      "nativeSurface": "(JLandroid/view/Surface;)V",
+      "nativeTouch": "(JIIFF)V",
+      "nativeSetSericaPath": "([B)Z"
+    },
+    "callbacks": {
+      "presentDialog": "(J[B[BZZI)V",
+      "onNativeExitRequested": "()V",
+      "routeDirectNativeSericaPath": "([B)I"
+    }
+  },
+  "FullscreenMovie": {
+    "native": {
+      "sourceSize": "(J)J",
+      "sourceRead": "(JJ[BII)I",
+      "nativeEvent": "(JIIIZJJ)V"
+    },
+    "callbacks": {
+      "update": "(Landroid/app/Activity;JIZZ)V",
+      "control": "(Landroid/app/Activity;JIIIJ)V"
+    }
+  }
+}

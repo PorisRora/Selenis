@@ -1,0 +1,51 @@
+[package]
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+name = "selenis"
+description = "Portable player with optional external Serica support"
+
+[workspace]
+resolver = "2"
+members = ["crates/selenis-content","crates/selenis-runtime","crates/selenis-lua-snapshot","crates/selenis-media"]
+exclude = ["build"]
+
+[lib]
+name = "selenis_android"
+crate-type = ["rlib","cdylib"]
+
+[dependencies]
+serica-abi = { version = "=1.0.0", path = "../Serica-Rust/crates/serica-abi" }
+selenis-content = { path = "crates/selenis-content" }
+selenis-runtime = { path = "crates/selenis-runtime" }
+selenis-media = { path = "crates/selenis-media" }
+png = "0.17"
+zlib-rs = { version = "0.6.10", default-features = false, features = ["std"] }
+zune-jpeg = { version = "0.4", default-features = false, features = ["std", "neon"] }
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
+ab_glyph_rasterizer = "0.1"
+libloading = "0.8"
+
+[dev-dependencies]
+serde_json = "1"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+glow = { version = "0.16", optional = true }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.21", default-features = false }
+libc = "0.2"
+glow = "0.16"
+
+[features]
+default = []
+gles = ["dep:glow"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "unwind"
+overflow-checks = true
+strip = "debuginfo"

@@ -1,0 +1,15 @@
+[package]
+name = "selenis-runtime"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+selenis-lua-snapshot = { path = "../selenis-lua-snapshot" }
+selenis-content = { path = "../selenis-content" }
+mlua = { version = "0.11", features = ["lua51", "vendored", "send"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["raw_value"] }
+
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

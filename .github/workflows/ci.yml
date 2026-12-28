@@ -1,50 +1,56 @@
-name: Selenis Linux CI (ASan + UBSan)
-
-on:
-  push:
-    branches: [ main ]
-  pull_request:
-
+name: Rust
+on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
-  linux-contracts:
+  linux:
     runs-on: ubuntu-24.04
+    env:
+      EGL_PLATFORM: surfaceless
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      GALLIUM_DRIVER: llvmpipe
+      LP_NUM_THREADS: "2"
+      RUST_TEST_THREADS: "1"
     steps:
-      - name: Checkout Selenis
-        uses: actions/checkout@v4
-
-      - name: Install build dependencies
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: Selenis-Rust
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: PorisRora/Serica
+          ref: v1.0.0
+          path: Serica-Rust
+          persist-credentials: false
+      - name: Check the locked workspace
+        working-directory: Selenis-Rust
+        run: |
+          rustup component add rustfmt clippy
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --all-targets --locked
+          cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+          cargo test --workspace --all-targets --all-features --locked
+      - name: Exercise the FFmpeg adapter with Linux system libraries
+        working-directory: Selenis-Rust
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build pkg-config \
-            libfreetype-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev
-
-      - name: Configure and build contract test suites (ASan + UBSan, Serica OFF)
+          sudo apt-get install -y --no-install-recommends libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev pkg-config libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri
+          export SELENIS_FFMPEG_PREFIX="$RUNNER_TEMP/ffmpeg"
+          mkdir -p "$SELENIS_FFMPEG_PREFIX"
+          ln -s "$(pkg-config --variable=includedir libavformat)" "$SELENIS_FFMPEG_PREFIX/include"
+          test -f "$SELENIS_FFMPEG_PREFIX/include/libavformat/avformat.h"
+          export SELENIS_FFMPEG_LIB_DIR="$(pkg-config --variable=libdir libavformat)"
+          cargo test --workspace --all-targets --all-features --locked
+          cargo test --locked --features gles --lib --test presentation -- --ignored --skip external_ --skip mounted_fragment_programs --skip restored_actors_can_handoff
+      - name: Build ARM64 Android host with GLES
+        working-directory: Selenis-Rust
         run: |
-          mkdir -p "${{ runner.temp }}/harness"
-          cat > "${{ runner.temp }}/harness/CMakeLists.txt" <<EOF
-          cmake_minimum_required(VERSION 3.20)
-          project(SelenisLinuxContracts LANGUAGES C CXX)
-          include(CTest)
-          add_subdirectory("${{ github.workspace }}" selenis)
-          add_subdirectory("${{ github.workspace }}/tests/android_host_contracts" host_contracts)
-          add_subdirectory("${{ github.workspace }}/tests/debug_skip" debug_skip)
-          EOF
-          cmake -S "${{ runner.temp }}/harness" -B "${{ runner.temp }}/build" -G Ninja \
-            -DCMAKE_BUILD_TYPE=Debug \
-            "-DCMAKE_CXX_FLAGS_DEBUG=-O0 -g0" \
-            "-DCMAKE_C_FLAGS_DEBUG=-O0 -g0" \
-            -DSELENIS_SANITIZERS=ON \
-            -DSELENIS_WITH_SERICA=OFF \
-            -DSELENIS_GLES_RENDERER=OFF \
-            -DSELENIS_VIDEO_FFMPEG=ON \
-            -DSELENIS_PNG_LIBDEFLATE=ON \
-            -DSELENIS_JPEG=OFF \
-            -DSELENIS_FREETYPE=ON
-          cmake --build "${{ runner.temp }}/build" --parallel
-
-      - name: Run contract tests
-        env:
-          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
-          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-        run: ctest --test-dir "${{ runner.temp }}/build" --output-on-failure -V
+          rustup target add aarch64-linux-android
+          ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:?Android NDK required}}"
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$bin/aarch64-linux-android28-clang"
+          export AR_aarch64_linux_android="$bin/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+          cargo build --locked --lib --features gles --target aarch64-linux-android

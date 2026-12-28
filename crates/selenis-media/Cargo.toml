@@ -1,0 +1,15 @@
+[package]
+name = "selenis-media"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+selenis-content = { path = "../selenis-content" }
+selenis-runtime = { path = "../selenis-runtime" }
+lewton = "0.10"
+hound = "3.5"
+
+[build-dependencies]
+cc = "1"
