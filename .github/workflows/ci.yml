@@ -22,6 +22,12 @@ jobs:
           ref: v1.0.0
           path: Serica-Rust
           persist-credentials: false
+      - name: Install graphics and media dependencies before running any tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev pkg-config
+          python3 -c 'import ctypes; ctypes.CDLL("libEGL.so.1"); ctypes.CDLL("libGLESv2.so.2")'
+          pkg-config --modversion libavformat libavcodec libavutil libswresample libswscale
       - name: Check the locked workspace
         working-directory: Selenis-Rust
         run: |
@@ -34,8 +40,6 @@ jobs:
       - name: Exercise the FFmpeg adapter with Linux system libraries
         working-directory: Selenis-Rust
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev pkg-config libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri
           export SELENIS_FFMPEG_PREFIX="$RUNNER_TEMP/ffmpeg"
           mkdir -p "$SELENIS_FFMPEG_PREFIX"
           ln -s "$(pkg-config --variable=includedir libavformat)" "$SELENIS_FFMPEG_PREFIX/include"
