@@ -5,7 +5,7 @@
   </picture>
 </p>
 <div align="center">
-  <p><strong>在 Android 上玩 Artemis 视觉小说</strong></p>
+  <p><strong>开源 Rust 实现的 Android Artemis 引擎播放器 · 兼容 PC 原包、内置 HLSL 转译与事务存档</strong></p>
   <p>
     <a href="https://github.com/PorisRora/Selenis/actions/workflows/ci.yml"><img src="https://github.com/PorisRora/Selenis/actions/workflows/ci.yml/badge.svg?branch=main" alt="GitHub Actions 持续集成"></a>
     <a href="https://github.com/PorisRora/Selenis/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/release-v1.0.0-526498" alt="Selenis v1.0.0"></a>
@@ -18,7 +18,7 @@
     <a href="android/HOST.md"><img src="docs/brand/integrate.svg" width="164" alt="开发者接入指南"></a>
     <a href="https://github.com/PorisRora/Selenis/releases/tag/v1.0.0"><img src="docs/brand/notes.svg" width="164" alt="1.0.0 发布说明"></a>
   </p>
-  <p><a href="docs/COMPARISON.md">Artemis 运行对照</a>　·　<a href="https://github.com/PorisRora/Selenis/releases/download/v1.0.0/SHA256SUMS.txt">SHA-256</a>　·　<a href="https://github.com/PorisRora/Selenis/issues">问题反馈</a></p>
+  <p><a href="docs/COMPARISON.md">Artemis Rev3294 对照</a>　·　<a href="docs/HLSL.md">HLSL 转译规范</a>　·　<a href="https://github.com/PorisRora/Selenis/releases/download/v1.0.0/SHA256SUMS.txt">SHA-256</a>　·　<a href="https://github.com/PorisRora/Selenis/issues">问题反馈</a></p>
 </div>
 
 <p align="center">
@@ -28,39 +28,169 @@
   </picture>
 </p>
 
-**Selenis（素月）** 是开源的 Artemis 兼容播放器。在 Android 上打开游戏目录，使用作品自带的菜单、回看、语音和动态立绘。安装包已内置 [Serica](https://github.com/PorisRora/Serica)，请自行准备有权使用的游戏文件。
+**Selenis（素月）** 是以 Rust 独立重写的开源 Artemis 视觉小说引擎播放器（5.2 万行 Rust + 1.5 万行 Android Java 宿主），通过版本化 C ABI 动态加载独立的纯 Rust E-mote 引擎 [Serica（轻绡）](https://github.com/PorisRora/Serica)。
 
-## 1.0.0 · 用手机打开 Artemis 的 PC 版游戏
+1.0.0 完全移除旧 C++ 运行时、`libc++_shared.so` 以及 `glslang` / `SPIRV-Cross` 着色器编译依赖。核心资源/存档层（`selenis-content`）与脚本/舞台运行时（`selenis-runtime`）均启用 `#![forbid(unsafe_code)]`，在单一确定性帧路径内依次完成输入处理、Lua 5.1 脚本执行、音视频时钟推进与 `CURRENT/NEXT` 舞台发布。
 
-**一些在 Android 上启动就退回游戏库的 PC 版作品，现在选中原目录就能进游戏。** Selenis 会检查作品自带的 Windows 配置与菜单图片。满足条件时，自动在内存中补上 Android 需要的资源映射。无需另找补表文件，也不会改写游戏原包或存档路径。
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/highlights-dark.svg">
+    <img src="docs/brand/highlights-light.svg" width="100%" alt="Selenis 1.0.0 关键实测指标：PC 原包自动映射 2 作免补表、拔作岛2 内存少 2.16 GiB、覆盖写档中位 33.3 ms、零依赖 HLSL 编译器支持 73 种特效 RGB 0 差。">
+  </picture>
+</p>
 
-| 原包实测 | Android 官核 Rev3294 | Selenis 自动处理 |
+---
+
+## PC 原包自动映射（免手工补表）
+
+部分 Artemis 商业作品的 PC 原包缺失 Android 配置表或移动端 UI 目录，在官方 Android 核心下启动即返回游戏库。Selenis 在挂载阶段基于静态文件与配置表分析（不执行脚本）自动建立只读内存映射：不写入原目录、不修改游戏原包、不改变存档结构与路径。
+
+| 商业原包样本 | Android 官核 Rev3294 | Selenis 1.0.0 行为 |
 | --- | --- | --- |
-| 《变态监狱》缺整套 Android 配置 | 启动后返回游戏库 | 借用 Windows 主表和语言表，以 1600 × 900 进入正文 |
-| 《年下彼女》有配置却缺界面目录 | 启动后返回游戏库 | 保留 Android 配置，改用 PC 菜单图片，以 1280 × 720 进入正文 |
+| **《变态监狱》** 缺整套 Android 配置表 | 启动后返回游戏库 | 内存复用 Windows 主表与语言表，以 `1600 × 900` 进入正文与完整菜单 |
+| **《年下彼女》** 缺移动端界面目录 | 启动后返回游戏库 | 保留 Android 语言表，映射 PC 菜单目录与原包 WMV3 品牌影片，以 `1280 × 720` 进入正文 |
 
-两作都在 PC 上的 MuMu 模拟器验证过菜单和存读档。已有可用配置优先。若游戏本身缺少必要素材，播放器无法凭空补齐。[自动选择的条件](crates/selenis-content/README.md#android-自动选用-pc-界面)
+若原包已有可用 Android 配置或用户手动提供的覆盖表，系统优先采用原配置。[自动判定条件与边界说明 →](crates/selenis-content/README.md#android-自动选用-pc-界面)
 
-### 画面、操作与进度
+---
 
-本版用 Rust 重写播放器内核，保留原应用包名和存档位置。
+## 核心子系统设计
 
-- **PC 画面特效**　把支持的 PC 着色器转成手机能运行的程序。双向模糊、透明遮罩和多纹理混合都做过[实际绘制对照](docs/COMPARISON.md#pc-effects)。
-- **触摸和回看**　修复设置页刷新示例文字时漏点、点按跳过影片时误触下层按钮，以及读档时短暂重现旧菜单的问题。
-- **继续上次进度**　标准存档缺少缩略图时仍可尝试恢复。大图和角色模型提前准备，连续存档时可复用未变的场景、历史文字和同尺寸缩略图。
+- **安全核心与确定性调度**：`selenis-content` 与 `selenis-runtime` 全面禁用 `unsafe`；Lua 5.1 运行在受限沙箱内（禁用本机 IO、系统命令与字节码），JNI 入口统一 `catch_unwind`，阻止 Rust panic 或 Lua 长跳跨语言边界传播。
+- **零外部依赖的 HLSL → GLSL ES 1.00 编译器**：[src/gpu/hlsl.rs](src/gpu/hlsl.rs) 仅基于 Rust 标准库在内存中完成词法/语法分析、寄存器校验、固定循环展开与代码生成，显式向 GLES 传递采样与混合状态，并设置源码 256 KiB / 65536 词元 / 512 展开步上限。实测 13 部样本、48 卷封包中挂载的全部 **73 种（372 份）HLSL 着色器**，双环境 744 帧绘制通过，直出混合组双精度核对 **RGB 0 误差**。[完整子集规范 →](docs/HLSL.md)
+- **低延迟音频与透明图层影片**：纯 Rust `lewton`（支持 Vorbis `_a`/`_b` 无缝循环及 8 锚点校验续解）与 `hound` 解码 → 48 kHz 固定栈混音 → AAudio 独立写入线程；图层透明影片采用 ARM64 NEON 2 × 2 分块同步完成 YUV420 转 RGBA8 与 `_m.ogv` 遮罩融合；FFmpeg 仅通过受限 `deny_io` AVIO 沙箱读取已挂载流，Android 系统全屏影片支持原生音量、声像与跳转控制。
+- **按需加载动态立绘**：16 KiB 页对齐的 `libserica.so` 通过 `serica_rust_v1` 动态加载；纯 2D 作品零加载开销，含 E-mote 模型时支持多角色共享图集、`SR_CAP_PREPARE_GLES` 并行预解与 `SR_CAP_CHECKPOINT` 事务回滚。
 
-[完整更新记录](CHANGELOG.md) · [兼容范围](docs/PLAYER.md) · [着色器支持列表](docs/HLSL.md)
+[更新记录](CHANGELOG.md) · [主循环与图形契约](docs/PLAYER.md)
 
-## 开始游戏
+---
 
-1. 把完整游戏目录放到手机上。保留所有 `.pfs` 分卷、脚本和影片的相对位置。
-2. 打开 Selenis，点 **选择文件夹**，授权包含游戏文件的目录。
-3. 查看 **游戏信息**。如果没有启动阻碍，点 **进入游戏**。下次可直接从 **游戏库** 打开。
+## 全栈架构与渲染裁剪
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/architecture-dark.svg">
+    <img src="docs/brand/architecture-light.svg" width="100%" alt="Selenis 1.0.0 全栈架构：Android Java 宿主、JNI 安全边界、forbid(unsafe) 的 selenis-content 与 selenis-runtime、GPU/HLSL 转译与 selenis-media，以及按需 dlopen 的 libserica.so。">
+  </picture>
+</p>
+
+| 模块 | Android 官核 Rev3294 | Selenis 1.0.0 |
+| --- | --- | --- |
+| 脚本与调度 | C++ 运行时 + Lua 5.1 | `#![forbid(unsafe_code)]` Rust 运行时 + `mlua` Lua 5.1 沙箱 |
+| 舞台与特效 | 原生舞台 + EGL / OpenGL ES | `CURRENT/NEXT` 严格发布 + `glow` GLES + 零依赖 stdlib HLSL 编译器 |
+| 动态立绘 | 引擎内联 E-mote | 运行时按需 `dlopen` [Serica](https://github.com/PorisRora/Serica)（纯 2D 零加载、模型共享） |
+| 图片与字形 | libpng、FreeType | `png`、`zune-jpeg`、`ttf-parser`、`ab_glyph_rasterizer` |
+| 音频与影片 | Oboe / Vorbis / Theora | Rust 48 kHz 固定栈混音 → AAudio、`lewton`/`hound`、NEON 透明影片 + 沙箱 FFmpeg AVIO |
+| 存档与回滚 | BOWS 存档与槽位文件 | 标准 BOWS v1003 + `SR01`、`Pluto` 循环对象图、`zlib-rs`、写前日志 `SaveStore` |
+
+### 精确到单像素缝隙的遮挡裁剪
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/coverage-dark.svg">
+    <img src="docs/brand/coverage-light.svg" width="100%" alt="菜单有缝时继续绘制后方画面。只有完全覆盖后，才能省下被挡住的角色绘制。">
+  </picture>
+</p>
+
+前景菜单覆盖舞台时，Selenis 通过矩形差集（`R_{i+1} = R_i \setminus A_i`）从全画布逐块扣除确定不透明区域。只要剩余区域非空（即便仅剩一列像素），仍完整保留后方绘制；仅当证明完全覆盖时才跳过被遮挡的角色纹理请求，同时保持动画时钟、事件命中与存档状态正常推进。[算法实现与单像素测试 →](src/gpu/coverage.rs)
+
+<details>
+<summary>查看三项底层实现细节 · NEON 透明影片、HLSL 寄存器检查、Pluto 与事务回滚</summary>
+
+- **NEON 2 × 2 透明影片**：YUV 4:2:0 四个相邻像素共享色度，色彩空间转换与 `_m.ogv` 灰度遮罩合并在同一向量化循环内完成。[chroma.rs](crates/selenis-media/src/video/chroma.rs)
+- **HLSL 静态安全约束**：校验 `Texture2D`/`SamplerState`/`cbuffer` 显式寄存器槽号、打包数组边界与混合状态，拒绝外部 include、函数宏、动态循环与未知语义。[docs/HLSL.md](docs/HLSL.md)
+- **Pluto 无损图与读档回滚**：`lossless_text` / `lossless_bytes` 保留含 NUL 的二进制 Lua 字符串及循环表引用；读档先在临时状态完成脚本、资源与回调校验，任一环节失败完整回滚。[selenis-content](crates/selenis-content/README.md) · [selenis-runtime](crates/selenis-runtime/README.md)
+
+</details>
+
+---
+
+## 跨引擎存档兼容与日志事务写盘
+
+在 13 款商业样本上完成了 **`Selenis 写入 → 官核 Rev3294 读回推进并另存 → Selenis 新进程读回续点`** 的往返校验，原槽哈希保留与新进程续点全部通过。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/transfer-dark.svg">
+    <img src="docs/brand/transfer-light.svg" width="100%" alt="Selenis 新建并覆盖，官核读回、推进并另存，Selenis 从新进程读回并推进。11 款双方直接使用原包，2 款仅官核补配置。">
+  </picture>
+</p>
+
+- **BOWS v1003 + `SR01` 分离设计**：原生区段严格兼容标准 BOWS 供官核直接读取；可选 `SR01` 补充区段保存当前/待发布图层、角色姿态与动画时钟，原生区段被外部修改后自动放弃旧 `SR01` 按标准重放。缺失非关键槽位缩略图不阻断恢复，损坏文件与读取错误严格中止并回滚。
+- **增量编码 + 写前日志原子发布**：写档时借用未变场景与历史文本、跨同尺寸槽复用缩略图编码，通过 `zlib-rs` 按节压缩；`SaveStore::write_group` 对 1–5 个关联文件先落盘完整日志，再逐文件原子替换并更新归属清单，异常中断后重开目录自动按日志恢复。11 款同条件原包覆盖写档最长停顿中位数为 **33.3 ms**（官核 **66.7 ms**），首次新存中位 **83.3 ms** 与官核持平。[测量口径 →](docs/COMPARISON.md#save-roundtrip)
+
+| 存档模式 | 存储位置 | 说明 |
+| --- | --- | --- |
+| **隔离存档**（默认） | 应用私有目录 | 推荐默认使用，支持带索引与冲突校验的整组导入和导出备份。 |
+| **官核共享** | 已授权游戏根目录 | 直接读写根目录进度，需目录可写权限；切换前建议退出游戏并保留完整备份（含缩略图与 `saveg.dat`）。 |
+
+---
+
+## 与 Android 官核 Rev3294 的同机基准对照
+
+> **测试环境与边界**：以下全部数据采自同一台 PC 上的 **MuMu Android 15 模拟器**（2 vCPU、1280 × 720、60 Hz、ARM64 经 `libnb` 转译），为 1.0.0 发布前开发阶段的同条件实测记录；实体 ARM64 手机的功耗、温升、高刷新率与外放听感仍待真机实测。本仓库不包含任何游戏内容。
+
+### 1. 进程内存占用（《拔作岛》两作）
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/memory-dark.svg">
+    <img src="docs/brand/memory-light.svg" width="100%" alt="按正文场景首笔进程 PSS，《拔作岛》为 450 对 1147 MiB，《拔作岛2》为 557 对 2765 MiB。">
+  </picture>
+</p>
+
+正文采样窗口内双方均保持 **60 FPS**：《拔作岛》少占 **697 MiB（-60.8%）**，《拔作岛2》少占 **2.16 GiB（-79.9%，557 vs 2,765 MiB）**。分级缓存会自动回收可从原包重读的闲置大图，同时在显示、转场、存读档与回看期间保护活跃资源。[缓存策略 →](docs/PLAYER.md#图片缓存)
+
+### 2. 13 款商业作关键流程与菜单/写档峰值
+
+13 款原包全部验证进入正文、设置切页、常用按钮、音频推进计数、存读档与退出（《常轨脱离》《年上彼女》《ATRI》各完整跑通一条剧情路线至片尾）：
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/games-dark.svg">
+    <img src="docs/brand/games-light.svg" width="100%" alt="13 款逐作对照，左侧 Selenis，右侧 Rev3294。11 款同条件原包中，覆盖存档时 9 款 Selenis 的峰值较低。首次打开设置能配对的 10 款中，7 款官核较低。">
+  </picture>
+</p>
+
+统计指标为操作窗口内 SurfaceFlinger 相邻两帧最长呈现间隔：可直接对照的 11 款原包中，**9 款**覆盖存档 Selenis 峰值更低；首次打开设置可配对的 10 款中，**7 款**官核峰值更低（多差 1–2 帧）。正文采样除《变态监狱》在 Selenis 有一次 33.3 ms 间隔外，其余全部保持 **60 FPS（P95 = 16.7 ms）**。
+
+[放大原图](docs/brand/games-light.svg)　·　[逐作明细报告](docs/COMPARISON.md#all-games)　·　[下载 26 行原始 CSV](docs/game-results.csv)
+
+### 3. 新进程同槽冷读
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/load-dark.svg">
+    <img src="docs/brand/load-light.svg" width="100%" alt="同一 01 槽读档时最长呈现间隔，拔作岛 2 为 166.7 与 466.7 毫秒，ATRI 为 800 与 1000 毫秒。">
+  </picture>
+</p>
+
+重启新进程读取同一 01 槽：《拔作岛2》最长停顿中位数缩短 **300 ms**（166.7 vs 466.7 ms，4 次对 3 次），《ATRI》为 800 vs 1,000 ms（各单次）。
+
+<details>
+<summary>展开查看专项复测 · 菜单切页、同槽覆盖与双人动态立绘</summary>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/menus-dark.svg">
+    <img src="docs/brand/menus-light.svg" width="100%" alt="后续专项复测中，甜蜜女友3 打开 SAVE 为 33.3 对 116.7 毫秒，切到声音页为 50 对 16.7 毫秒。">
+  </picture>
+</p>
+
+独立专项复测：《甜蜜女友3》打开 SAVE 页为 **33.3 vs 116.7 ms**，同槽覆盖 02 槽 **33.3 vs 66.7 ms**；声音切页官核更短（16.7 vs 50 ms）。双人动态立绘三段 10 秒窗口中位数：双方均 60.0 Hz，Selenis 进程 PSS 少 **71.7 MiB**（397.2 vs 468.9 MiB），渲染线程单核 CPU 为 **16.80% vs 13.64%**（+3.17 个百分点）。[专项测试方法 →](docs/COMPARISON.md#focused)
+
+</details>
+
+---
+
+## 使用说明与界面配置
+
+1. 将完整游戏目录复制到手机，保留 `.pfs` 分卷、脚本与影片的原始相对目录结构。
+2. 打开 Selenis，点击 **选择文件夹** 通过 SAF 授权游戏根目录。
+3. 在 **游戏信息** 确认体检通过后点击 **进入游戏**；后续可直接从 **游戏库** 启动。
 
 > [!TIP]
-> **从旧版升级时请保留原应用。** 先在「存档」里导出备份，再用同一签名的 APK 覆盖安装。卸载应用会清除应用内的隔离存档。
-
-## 四种外观，横竖屏都能用
+> **从旧版升级请直接覆盖安装，勿先卸载。** 建议先在「存档」页面导出备份，再以同签名 APK 覆盖，避免清空应用私有隔离存档。
 
 <p align="center">
   <a href="docs/screens/themes.png"><img width="24%" src="docs/screens/themes.png" alt="月白主题"></a>
@@ -71,10 +201,10 @@
   <sub>月白　·　极光　·　星雾　·　曜黑</sub>
 </p>
 
-在 **设置 → 外观** 选择主题和动效强度。在 **设置 → 播放** 让帧率跟随系统，或选 30、60、90、120 FPS 上限。实际帧率取决于设备和游戏内容。
+支持横竖屏布局，**设置 → 外观** 提供四套主题与动效强度调节；**设置 → 播放** 支持跟随系统刷新率或设置 **30 / 60 / 90 / 120 FPS** 上限。
 
 <details>
-<summary>查看启动器、播放设置和横屏布局</summary>
+<summary>查看竖屏启动器、播放设置与横屏布局</summary>
 
 <p align="center">
   <a href="docs/screens/portrait.png"><img width="22%" src="docs/screens/portrait.png" alt="竖屏启动器"></a>
@@ -84,134 +214,19 @@
 
 </details>
 
-## 从官核接着玩，还能换回去吗？
+---
 
-在 **PC 上的 MuMu Android 15 模拟器**中，开发期测过的 13 款样本都完成了往返验证。Selenis 写出的进度交给官核 Rev3294 后能继续玩。官核另存的新进度也能带回 Selenis，重启后读档、续点。
+## 第三方宿主接入与源码构建
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/transfer-dark.svg">
-    <img src="docs/brand/transfer-light.svg" width="100%" alt="Selenis 新建并覆盖，官核读回、推进并另存，Selenis 从新进程读回并推进。11 款双方直接使用原包，2 款仅官核补配置。">
-  </picture>
-</p>
+Android 宿主无需配置 Rust 工具链：直接下载 [selenis-v1.0.0-android-arm64-jniLibs.zip](https://github.com/PorisRora/Selenis/releases/download/v1.0.0/selenis-v1.0.0-android-arm64-jniLibs.zip)，内含 **7 个 16 KiB 页对齐 ARM64 动态库**、宿主 Java 源码、清单片段与实测通过的 R8 规则（保留全部 **14 个 JNI + 5 个宿主回调**），按 [android/HOST.md](android/HOST.md) 合入即可使用。
 
-- **保留原进度。** 默认隔离存档，先导入副本再试。导入时检查备份索引和文件冲突。每次切换播放器前，建议整组备份并退出当前游戏。
-- **恢复更多画面状态。** Selenis 保留标准 BOWS 数据。普通存档的 `SR01` 补充区段还会记录当前和待发布的场景、角色状态与时钟。官核读回时使用标准部分。来回切换可以续玩，过渡动画的起点有时会不同。
-- **减少重复写档工作。** 复用未变的场景、历史文字和符合条件的缩略图。11 款同条件原包中，覆盖时最长停顿的中位数为 **33.3 ms**，官核为 **66.7 ms**。首次新存可配对的 10 款中，两端中位数均为 **83.3 ms**。[测量条件](docs/COMPARISON.md#save-roundtrip)
-
-### 选哪种存档模式？
-
-| 模式 | 存放位置 | 适合 |
-| --- | --- | --- |
-| **隔离存档**（默认） | 应用私有目录 | 初次游玩。可手动导入原版进度，也能整组导出备份。 |
-| **官核共享** | 已授权的游戏根目录 | 与原版播放器共用进度。需要可写目录和相应文件权限。 |
-
-共享模式只读写游戏根目录。其他子目录里的进度可以手动导入隔离存档。切换模式不会自动合并进度。迁移时请复制完整存档目录，部分游戏还依赖缩略图和 `saveg.dat` 等配套文件。
-
-## 与 Android 官核 Rev3294 对照
-
-**测试环境为 PC 上的 MuMu 模拟器**，Android 15，ARM64 转译，2 个虚拟 CPU，1280 × 720，60 Hz。以下为发布前的开发版记录。正式版还需在实体手机上验证功耗、温升和高刷新率。
-
-### 《拔作岛》两作的内存差距
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/memory-dark.svg">
-    <img src="docs/brand/memory-light.svg" width="100%" alt="按正文场景首笔进程 PSS，《拔作岛》为 450 对 1147 MiB，《拔作岛2》为 557 对 2765 MiB。">
-  </picture>
-</p>
-
-本篇少约 **697 MiB**，第二作少约 **2.16 GiB**。两作在所测正文窗口里，双方都呈现 **60 FPS**。第二作仍在后台解码，这组数字只代表当时的进程内存。
-
-Selenis 会回收可以从原包重新读取的闲置大图。仍在显示、转场或等待发布的资源继续保留。读档、存档或回看重建期间会暂停回收。[图像缓存规则](docs/PLAYER.md#图片缓存)
-
-### 13 款游戏，逐款看设置和存档
-
-Selenis 在 **13 款原包**中都进入了正文。逐款检查了设置切页、常用按钮、音频计数、存读档和退出。《常轨脱离》《年上彼女》《ATRI》各走完一条剧情路线。
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/games-dark.svg">
-    <img src="docs/brand/games-light.svg" width="100%" alt="13 款逐作对照，左侧 Selenis，右侧 Rev3294。11 款同条件原包中，覆盖存档时 9 款 Selenis 的峰值较低。首次打开设置能配对的 10 款中，7 款官核较低。">
-  </picture>
-</p>
-
-统计的是操作时**相邻两帧之间最长的停顿**，完整操作可能更久。可直接对照的 11 款中，覆盖存档有 **9 款** Selenis 停顿更短。打开设置有 10 款计时完整，其中 **7 款**官核停顿更短。
-
-[放大查看](docs/brand/games-light.svg)　·　[逐作查看帧率、CPU、内存、读写和续点记录](docs/COMPARISON.md#all-games)　·　[查看 26 行原始精度数据](docs/game-results.csv)
-
-### 同一份存档，重新启动后读取
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/load-dark.svg">
-    <img src="docs/brand/load-light.svg" width="100%" alt="同一 01 槽读档时最长呈现间隔，拔作岛 2 为 166.7 与 466.7 毫秒，ATRI 为 800 与 1000 毫秒。">
-  </picture>
-</p>
-
-另做同档对照时，《拔作岛2》最长停顿的中位数短了 **300 ms**，两边分别测了 4 次与 3 次。《ATRI》每侧一次，双方仍有明显停顿。
+- 运行时通过 `serica_rust_v1` 校验 ABI 版本与能力位；纯 2D 宿主可省略 `libserica.so`。
+- 支持开启可拖动调试浮层 `DEBUG_HUD`，并通过 `DEBUG_PALETTE` 自定义 8 色调色板。
 
 <details>
-<summary>查看后续专项复测 · 菜单、同槽覆盖和双人动态立绘</summary>
+<summary>从源码构建 · Rust、Android NDK 与 FFmpeg</summary>
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/menus-dark.svg">
-    <img src="docs/brand/menus-light.svg" width="100%" alt="后续专项复测中，甜蜜女友3 打开 SAVE 为 33.3 对 116.7 毫秒，切到声音页为 50 对 16.7 毫秒。">
-  </picture>
-</p>
-
-这组数据来自独立复测，和 13 款同轮结果分开列出。《甜蜜女友3》打开 SAVE 时 Selenis 停顿更短，切换到声音页时官核停顿更短。双方覆盖同一场景的 02 槽，停顿分别为 **33.3 ms 和 66.7 ms**。
-
-双人动态立绘另按同一快存采样。两边都呈现 60 FPS，Selenis 的进程内存中位数少 **71.7 MiB**，渲染线程 CPU 中位数高 **3.17 个百分点**。[专项对照方法](docs/COMPARISON.md#focused)
-
-</details>
-
-## 两套播放器的技术栈
-
-| 环节 | Android 官核 Rev3294 | Selenis 1.0.0 |
-| --- | --- | --- |
-| 游戏脚本 | C++ 运行时、Lua 5.1 | Rust 运行时，通过 `mlua` 执行 Lua 5.1 |
-| 图层和画面 | 原生舞台、EGL 与 OpenGL ES | Rust 管理当前画面和待发布图层，`glow` 调用 GLES，可转换部分 PC 着色器 |
-| 动态立绘 | 引擎内的 E-mote 播放器 | 按需加载 [Serica](https://github.com/PorisRora/Serica)，可共享模型，分开维护角色动作 |
-| 图片和文字 | libpng、FreeType | `png`、`zune-jpeg`、`ttf-parser`、`ab_glyph_rasterizer` |
-| 音频和影片 | 可见 Oboe、Vorbis、Theora 等组件 | AAudio 输出，`lewton`、`hound` 读音频，FFmpeg 处理图层影片，支持系统全屏播放 |
-| 存读档 | BOWS 存档、脚本状态与槽位文件 | 兼容标准存档，按需附加恢复数据，`zlib-rs` 压缩，写入失败可回滚 |
-
-官核列只列已辨认的组件和行为。下面以菜单遮挡为例，说明 Selenis 如何减少绘制，同时保留每一拍的动作更新。[逐层实现与适用条件](docs/COMPARISON.md#stack)
-
-## 打开菜单后，角色还需要重画吗？
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/coverage-dark.svg">
-    <img src="docs/brand/coverage-light.svg" width="100%" alt="菜单有缝时继续绘制后方画面。只有完全覆盖后，才能省下被挡住的角色绘制。">
-  </picture>
-</p>
-
-Selenis 从完整画布开始，把前景中确定不透明的区域一块块减掉。**哪怕还剩一列像素，也要保留后方绘制。** 完全盖住时才省下不必要的角色纹理请求。动画时钟、按钮命中和存档状态仍然照常更新。
-
-<details>
-<summary>再看三处实现 · 透明影片、着色器和存读档</summary>
-
-- **透明影片**　YUV 4:2:0 的四个相邻像素共享一组色度。播放器按 2 × 2 分块，在转换颜色时合并灰度遮罩，ARM64 可以用 NEON 同时处理多个像素。[色度与透明度](crates/selenis-media/src/video/chroma.rs)
-- **PC 特效**　把支持的 HLSL 片元程序翻译成 GLSL ES，同时处理采样方式与透明混合。复杂顶点变换等仍有限制。[支持范围](docs/HLSL.md)
-- **存读档**　存档时借用未变的场景和历史，同一次截图可复用同尺寸缩略图。读档先准备新状态，失败时回滚。[存档格式](crates/selenis-content/README.md) · [恢复与回滚](docs/PLAYER.md)
-
-[覆盖算法与单像素缝隙测试](src/gpu/coverage.rs) · [Serica 的动态网格](https://github.com/PorisRora/Serica/blob/v1.0.0/docs/MESH.md)
-
-</details>
-
-## 给开发者
-
-**接入 Android，直接用成品即可。** 下载 [Android 宿主包](https://github.com/PorisRora/Selenis/releases/download/v1.0.0/selenis-v1.0.0-android-arm64-jniLibs.zip)，按[第三方接入指南](android/HOST.md)合入 Java、资源、清单和 R8 规则。包内已经配好 7 个 ARM64 动态库，不用下载 Rust 工具链，也不用另编 Serica。
-
-Selenis 在运行时加载 `libserica.so`，检查 `serica_rust_v1` 的入口和能力位。只播放不含 E-mote 的作品时可以省略该库。包含 E-mote 模型时请使用配套版本。
-
-<details>
-<summary>从源码构建 · Rust、Android 与 FFmpeg</summary>
-
-仅当需要自行编译播放器时才需准备下面的源码目录。Rust 编译器从 `Serica-Rust/crates/serica-abi` 读取函数表和类型定义，部分离屏测试还引用该仓的测试工具。构建播放器时可以直接使用[预编译的 Serica 动态库](https://github.com/PorisRora/Serica/releases/download/v1.0.0/libserica.so)，无需再次编译它。完整图形测试需要 Mesa、EGL 和 GLES。
+仅当自行编译或修改源码时需要以下目录布局。编译期从同级 `Serica-Rust/crates/serica-abi` 读取接口定义，装配 APK 可通过 `--serica` 直接传入[预编译 `libserica.so`](https://github.com/PorisRora/Serica/releases/download/v1.0.0/libserica.so)。
 
 ```sh
 git clone --branch v1.0.0 --depth 1 https://github.com/PorisRora/Serica.git Serica-Rust
@@ -220,12 +235,12 @@ cd Selenis-Rust
 bash tools/cargo.sh test --workspace --locked --all-targets --all-features
 ```
 
-装配 APK 时可以传入 `--serica /path/to/libserica.so`。Android 构建还需要 JDK 17、Android SDK、NDK r28、Rust 的 `aarch64-linux-android` 目标和配套的 FFmpeg 头文件与动态库。参阅 [Android 构建说明](android/README.md) 和 [FFmpeg 对应源码](https://github.com/PorisRora/Selenis/releases/download/v1.0.0/selenis-v1.0.0-lgpl-corresponding-source.zip)。
+Android 打包需 JDK 17、Android SDK、NDK r28、`aarch64-linux-android` Rust 目标及配套 FFmpeg 头文件与库；完整图形回归需 Mesa / EGL / GLES。详见 [android/README.md](android/README.md) 与 [FFmpeg LGPL 对应源码](https://github.com/PorisRora/Selenis/releases/download/v1.0.0/selenis-v1.0.0-lgpl-corresponding-source.zip)。
 
-[资源与存档](crates/selenis-content/README.md) · [Lua 与图层](crates/selenis-runtime/README.md) · [音频与影片](crates/selenis-media/README.md) · [构建与测试](CONTRIBUTING.md)
+[selenis-content](crates/selenis-content/README.md) · [selenis-runtime](crates/selenis-runtime/README.md) · [selenis-media](crates/selenis-media/README.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
 
 </details>
 
 ---
 
-[GPL-3.0-or-later](LICENSE) · [反馈问题](https://github.com/PorisRora/Selenis/issues) · [旧版 C++ 源码](https://github.com/PorisRora/Selenis/tree/legacy-cpp)
+[GPL-3.0-or-later](LICENSE) · [CHANGELOG.md](CHANGELOG.md) · [问题反馈](https://github.com/PorisRora/Selenis/issues) · [旧版 C++ 归档（legacy-cpp）](https://github.com/PorisRora/Selenis/tree/legacy-cpp)
