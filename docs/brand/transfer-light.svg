@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="268" viewBox="0 0 960 268" role="img" aria-label="存档往返。Selenis 保存，官核 Rev3294 读回后另存，新进程 Selenis 再次读回。">
+<title>存档往返。Selenis 保存，官核 Rev3294 读回后另存，新进程 Selenis 再次读回。</title>
+<rect width="960" height="268" rx="22" fill="#f1f6fc"/>
+<g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" style="font-variant-numeric:tabular-nums">
+  <text x="30" y="42" font-size="23" fill="#192d4e" font-weight="650" text-anchor="start">一次存档，两个引擎接着玩</text>
+  <text x="932" y="42" font-size="16" fill="#425775" font-weight="400" text-anchor="end">PC 上的 MuMu 模拟器 · Android 15 · ARM64 转译 · 60 Hz</text>
+<rect x="28" y="68" width="262" height="130" rx="16" stroke="#cfdaeb" fill="#ffffff"/>
+<g transform="translate(59 100)" stroke="#087479" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M-11-11h17l5 5v17h-22zM-5-11v8h9v-8M-6 11V3H6v8"/></g>
+  <text x="84" y="107" font-size="22" fill="#087479" font-weight="650" text-anchor="start">Selenis</text>
+  <text x="49" y="144" font-size="20" fill="#192d4e" font-weight="550" text-anchor="start">新建并覆盖存档</text>
+  <text x="49" y="174" font-size="17" fill="#425775" font-weight="400" text-anchor="start">从隔离目录导出</text>
+<path d="M303 133h30l-8-8m8 8-8 8" stroke="#425775" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+<rect x="349" y="68" width="262" height="130" rx="16" stroke="#cfdaeb" fill="#ffffff"/>
+<g transform="translate(380 100)" stroke="#6955a5" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M-11 8V-8l11 8zM2 8V-8l11 8z"/></g>
+  <text x="405" y="107" font-size="22" fill="#6955a5" font-weight="650" text-anchor="start">官核 Rev3294</text>
+  <text x="370" y="144" font-size="20" fill="#192d4e" font-weight="550" text-anchor="start">读回后继续剧情</text>
+  <text x="370" y="174" font-size="17" fill="#425775" font-weight="400" text-anchor="start">另存一槽并覆盖</text>
+<path d="M624 133h30l-8-8m8 8-8 8" stroke="#425775" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+<rect x="670" y="68" width="262" height="130" rx="16" stroke="#cfdaeb" fill="#ffffff"/>
+<g transform="translate(701 100)" stroke="#087479" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M-11-1l7 8L11-8"/></g>
+  <text x="726" y="107" font-size="22" fill="#087479" font-weight="650" text-anchor="start">Selenis</text>
+  <text x="691" y="144" font-size="20" fill="#192d4e" font-weight="550" text-anchor="start">新进程导入并读回</text>
+  <text x="691" y="174" font-size="17" fill="#425775" font-weight="400" text-anchor="start">再次点击，剧情继续</text>
+  <text x="480" y="239" font-size="18" fill="#425775" font-weight="500" text-anchor="middle">11 款两端直接运行原包，另 2 款仅官核补配置。13 款均完成双向存读和续点。</text>
+</g>
+</svg>

@@ -3,9 +3,9 @@
 <rect width="920" height="244" rx="21" fill="#f1f6fc"/>
 <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" fill="#192d4e">
   <text x="30" y="42" font-size="23" font-weight="600">读档时最长的一帧</text>
-  <text x="30" y="70" font-size="15" fill="#405876">Android 15 · 60 Hz · 最长呈现间隔，越短越好</text>
+  <text x="30" y="70" font-size="15" fill="#405876">PC 上的 MuMu 模拟器 · Android 15 · ARM64 转译 · 60 Hz</text>
   <rect x="548" y="30" width="14" height="14" rx="4" fill="#167e82"/>
-  <text x="573" y="44" font-size="17">Selenis 0.2.1</text>
+  <text x="573" y="44" font-size="17">Selenis</text>
   <rect x="708" y="30" width="14" height="14" rx="4" fill="#7264b1"/>
   <text x="733" y="44" font-size="17">Artemis Rev3294</text>
   <path d="M30 89H890" stroke="#d2dfed"/>

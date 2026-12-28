@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="342" viewBox="0 0 960 342" role="img" aria-label="拔作岛两作正文场景首笔进程 PSS。两边均为 60 FPS。">
+<title>拔作岛两作正文场景首笔进程 PSS。两边均为 60 FPS。</title>
+<rect width="960" height="342" rx="22" fill="#f1f6fc"/>
+<g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" style="font-variant-numeric:tabular-nums">
+  <text x="32" y="43" font-size="24" fill="#192d4e" font-weight="650" text-anchor="start">《拔作岛》两作的内存占用</text>
+  <text x="36" y="76" font-size="17" fill="#425775" font-weight="400" text-anchor="start">PC 上的 MuMu 模拟器  ·  Android 15  ·  ARM64 转译  ·  60 Hz</text>
+  <text x="919" y="44" font-size="17" fill="#425775" font-weight="500" text-anchor="end">进程 PSS  /  MiB</text>
+<path d="M34 95H926" stroke="#d1deed"/>
+  <text x="36" y="143" font-size="21" fill="#192d4e" font-weight="600" text-anchor="start">拔作岛</text>
+  <text x="36" y="172" font-size="21" fill="#087479" font-weight="650" text-anchor="start">少 60.8%</text>
+  <text x="254" y="143" font-size="18" fill="#425775" font-weight="500" text-anchor="end">Selenis</text>
+<rect x="278" y="129" width="532" height="14" rx="7" fill="#e7effa"/>
+<rect x="278" y="129" width="85.50" height="14" rx="7" fill="#087479"/>
+  <text x="922" y="143" font-size="21" fill="#087479" font-weight="650" text-anchor="end">450</text>
+  <text x="254" y="174" font-size="18" fill="#425775" font-weight="500" text-anchor="end">Rev3294</text>
+<rect x="278" y="160" width="532" height="14" rx="7" fill="#e7effa"/>
+<rect x="278" y="160" width="217.96" height="14" rx="7" fill="#6955a5"/>
+  <text x="922" y="174" font-size="21" fill="#6955a5" font-weight="650" text-anchor="end">1,147</text>
+  <text x="36" y="244" font-size="21" fill="#192d4e" font-weight="600" text-anchor="start">拔作岛2</text>
+  <text x="36" y="273" font-size="21" fill="#087479" font-weight="650" text-anchor="start">少 79.9%</text>
+  <text x="254" y="244" font-size="18" fill="#425775" font-weight="500" text-anchor="end">Selenis</text>
+<rect x="278" y="230" width="532" height="14" rx="7" fill="#e7effa"/>
+<rect x="278" y="230" width="105.84" height="14" rx="7" fill="#087479"/>
+  <text x="922" y="244" font-size="21" fill="#087479" font-weight="650" text-anchor="end">557</text>
+  <text x="254" y="275" font-size="18" fill="#425775" font-weight="500" text-anchor="end">Rev3294</text>
+<rect x="278" y="261" width="532" height="14" rx="7" fill="#e7effa"/>
+<rect x="278" y="261" width="525.43" height="14" rx="7" fill="#6955a5"/>
+  <text x="922" y="275" font-size="21" fill="#6955a5" font-weight="650" text-anchor="end">2,765</text>
+  <text x="36" y="319" font-size="16" fill="#425775" font-weight="400" text-anchor="start">各取正文场景首笔 PSS。第二作双方仍在解码，不能代表长期静置。</text>
+</g>
+</svg>

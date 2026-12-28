@@ -1,0 +1,27 @@
+game,player,tested_version,environment,resources,story,cross_save,fps,p95_ms,frame_peak_ms,process_pct,render_pct,pss_mib,decoding_at_sample,settings_peak_ms,sound_tab_peak_ms,save_page_peak_ms,new_save_peak_ms,overwrite_peak_ms,load_01_peak_ms,reverse_read_peak_ms
+常轨脱离,Selenis,0.2.1,PC MuMu Android 15 ARM64 translation 60 Hz,original,one ending,pass,60.0,16.667,16.667,3.409,2.965,332.453,False,33.333,50.0,50.0,66.667,33.333,150.0,133.333
+常轨脱离,Artemis,Rev3294,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,4.045,3.236,319.141,False,50.0,16.667,50.0,166.667,83.333,166.667,
+常轨脱离凸,Selenis,0.2.1,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,3.902,3.25,327.478,False,50.0,33.333,50.0,83.333,33.333,183.333,166.667
+常轨脱离凸,Artemis,Rev3294,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,4.715,3.294,354.915,False,16.667,16.667,33.333,66.667,66.667,283.333,
+常轨脱离 Re:Call,Selenis,0.2.1,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,3.902,3.222,269.881,False,50.0,66.667,50.0,100.0,33.333,183.333,116.667
+常轨脱离 Re:Call,Artemis,Rev3294,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,4.708,3.287,225.84,False,16.667,16.667,33.333,100.0,50.0,166.667,
+秽翼的尤斯蒂娅,Selenis,0.2.1,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,6.169,5.591,286.919,False,,33.333,66.667,,66.667,216.667,100.0
+秽翼的尤斯蒂娅,Artemis,Rev3294,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,4.383,3.018,262.268,False,,33.333,66.667,133.333,100.0,116.667,
+拔作岛,Selenis,0.2.1,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,3.896,3.255,449.99,False,116.667,16.667,133.333,83.333,33.333,150.0,100.0
+拔作岛,Artemis,Rev3294,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,4.383,2.564,1147.132,False,133.333,66.667,100.0,83.333,83.333,183.333,
+拔作岛2,Selenis,0.2.1,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,55.105,3.114,557.063,True,66.667,33.333,83.333,83.333,16.667,166.667,133.333
+拔作岛2,Artemis,Rev3294,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,72.213,,2765.439,True,133.333,33.333,100.0,133.333,50.0,483.333,
+樱之刻,Selenis,0.2.1,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,3.734,3.024,394.728,False,50.0,100.0,100.0,66.667,33.333,133.333,216.667
+樱之刻,Artemis,Rev3294,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,3.577,2.944,392.699,False,16.667,133.333,116.667,83.333,83.333,316.667,
+SELECT OBLIGE,Selenis,0.2.1,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,4.383,3.728,298.027,False,66.667,33.333,50.0,83.333,33.333,150.0,166.667
+SELECT OBLIGE,Artemis,Rev3294,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,4.878,3.469,233.173,False,33.333,16.667,50.0,66.667,50.0,266.667,
+甜蜜女友3,Selenis,0.2.1,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,19.287,18.62,426.202,False,66.667,50.0,66.667,83.333,200.0,166.667,150.0
+甜蜜女友3,Artemis,Rev3294,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,16.207,14.827,461.09,False,33.333,16.667,116.667,83.333,66.667,250.0,
+年上彼女,Selenis,0.2.1,PC MuMu Android 15 ARM64 translation 60 Hz,original,one ending,pass,60.0,16.667,16.667,5.032,4.171,416.0,False,33.333,16.667,33.333,66.667,50.0,200.0,116.667
+年上彼女,Artemis,Rev3294,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,5.203,3.054,562.104,False,16.667,16.667,50.0,83.333,66.667,200.0,
+ATRI,Selenis,0.2.1,PC MuMu Android 15 ARM64 translation 60 Hz,original,one ending,pass,60.0,16.667,16.667,4.862,4.368,394.188,False,66.667,33.333,66.667,83.333,66.667,133.333,833.333
+ATRI,Artemis,Rev3294,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass,60.0,16.667,16.667,5.032,2.802,423.486,False,16.667,16.667,50.0,50.0,50.0,883.333,
+变态监狱,Selenis,0.2.1,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass_with_reference_fixture,59.63,16.667,33.333,68.943,10.403,469.447,False,50.0,50.0,50.0,100.0,33.333,200.0,283.333
+变态监狱,Artemis,Rev3294,PC MuMu Android 15 ARM64 translation 60 Hz,supplemented,key steps,pass_with_reference_fixture,60.0,16.667,16.667,40.325,,462.095,False,100.0,50.0,83.333,66.667,66.667,283.333,
+年下彼女,Selenis,0.2.1,PC MuMu Android 15 ARM64 translation 60 Hz,original,key steps,pass_with_reference_fixture,60.0,16.667,16.667,6.504,5.869,276.722,False,66.667,33.333,16.667,83.333,33.333,133.333,150.0
+年下彼女,Artemis,Rev3294,PC MuMu Android 15 ARM64 translation 60 Hz,supplemented,key steps,pass_with_reference_fixture,60.0,16.667,16.667,4.708,2.922,218.206,False,16.667,16.667,33.333,66.667,50.0,250.0,

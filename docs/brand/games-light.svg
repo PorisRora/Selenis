@@ -1,0 +1,201 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="762" viewBox="0 0 960 762" role="img" aria-label="13 款游戏设置与写档对比。每格左边为 Selenis，右边为 Artemis Rev3294，时间单位为毫秒。">
+<title>13 款游戏设置与写档对比。每格左边为 Selenis，右边为 Artemis Rev3294，时间单位为毫秒。</title>
+<rect width="960" height="762" rx="22" fill="#f1f6fc"/>
+<g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" style="font-variant-numeric:tabular-nums">
+  <text x="30" y="45" font-size="24" fill="#192d4e" font-weight="650" text-anchor="start">13 款游戏 · 操作时最长呈现间隔</text>
+  <text x="30" y="76" font-size="17" fill="#425775" font-weight="400" text-anchor="start">PC 上的 MuMu 模拟器  ·  Android 15  ·  ARM64 转译  ·  60 Hz</text>
+  <text x="597" y="46" font-size="20" fill="#087479" font-weight="650" text-anchor="start">Selenis</text>
+  <text x="686" y="46" font-size="19" fill="#425775" font-weight="400" text-anchor="start">/</text>
+  <text x="707" y="46" font-size="20" fill="#6955a5" font-weight="650" text-anchor="start">Rev3294</text>
+  <text x="924" y="46" font-size="18" fill="#425775" font-weight="400" text-anchor="end">毫秒</text>
+<rect x="22" y="99" width="916" height="43" rx="10" fill="#e7effa"/>
+  <text x="38" y="127" font-size="19" fill="#192d4e" font-weight="600" text-anchor="start">游戏</text>
+  <text x="322" y="127" font-size="18" fill="#192d4e" font-weight="600" text-anchor="middle">打开设置</text>
+  <text x="493" y="127" font-size="18" fill="#192d4e" font-weight="600" text-anchor="middle">打开 SAVE</text>
+  <text x="664" y="127" font-size="18" fill="#192d4e" font-weight="600" text-anchor="middle">新存</text>
+  <text x="835" y="127" font-size="18" fill="#192d4e" font-weight="600" text-anchor="middle">覆盖</text>
+  <text x="38" y="171" font-size="18" fill="#192d4e" font-weight="500" text-anchor="start">常轨脱离</text>
+  <text x="308" y="171" font-size="18" fill="#087479" font-weight="600" text-anchor="end">33.3</text>
+  <text x="322" y="171" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="336" y="171" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">50.0</text>
+  <text x="479" y="171" font-size="18" fill="#087479" font-weight="600" text-anchor="end">50.0</text>
+  <text x="493" y="171" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="507" y="171" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">50.0</text>
+  <text x="650" y="171" font-size="18" fill="#087479" font-weight="600" text-anchor="end">66.7</text>
+  <text x="664" y="171" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="678" y="171" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">166.7</text>
+  <text x="821" y="171" font-size="18" fill="#087479" font-weight="600" text-anchor="end">33.3</text>
+  <text x="835" y="171" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="849" y="171" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">83.3</text>
+<path d="M32 184H928" stroke="#d1deed" stroke-width="1"/>
+  <text x="38" y="212" font-size="18" fill="#192d4e" font-weight="500" text-anchor="start">常轨脱离凸</text>
+  <text x="308" y="212" font-size="18" fill="#087479" font-weight="600" text-anchor="end">50.0</text>
+  <text x="322" y="212" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="336" y="212" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">16.7</text>
+  <text x="479" y="212" font-size="18" fill="#087479" font-weight="600" text-anchor="end">50.0</text>
+  <text x="493" y="212" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="507" y="212" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">33.3</text>
+  <text x="650" y="212" font-size="18" fill="#087479" font-weight="600" text-anchor="end">83.3</text>
+  <text x="664" y="212" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="678" y="212" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">66.7</text>
+  <text x="821" y="212" font-size="18" fill="#087479" font-weight="600" text-anchor="end">33.3</text>
+  <text x="835" y="212" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="849" y="212" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">66.7</text>
+<path d="M32 225H928" stroke="#d1deed" stroke-width="1"/>
+  <text x="38" y="253" font-size="18" fill="#192d4e" font-weight="500" text-anchor="start">常轨脱离 Re:Call</text>
+  <text x="308" y="253" font-size="18" fill="#087479" font-weight="600" text-anchor="end">50.0</text>
+  <text x="322" y="253" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="336" y="253" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">16.7</text>
+  <text x="479" y="253" font-size="18" fill="#087479" font-weight="600" text-anchor="end">50.0</text>
+  <text x="493" y="253" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="507" y="253" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">33.3</text>
+  <text x="650" y="253" font-size="18" fill="#087479" font-weight="600" text-anchor="end">100.0</text>
+  <text x="664" y="253" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="678" y="253" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">100.0</text>
+  <text x="821" y="253" font-size="18" fill="#087479" font-weight="600" text-anchor="end">33.3</text>
+  <text x="835" y="253" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="849" y="253" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">50.0</text>
+<path d="M32 266H928" stroke="#d1deed" stroke-width="1"/>
+  <text x="38" y="294" font-size="18" fill="#192d4e" font-weight="500" text-anchor="start">秽翼的尤斯蒂娅</text>
+  <text x="308" y="294" font-size="18" fill="#087479" font-weight="600" text-anchor="end">—</text>
+  <text x="322" y="294" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="336" y="294" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">—</text>
+  <text x="479" y="294" font-size="18" fill="#087479" font-weight="600" text-anchor="end">66.7</text>
+  <text x="493" y="294" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="507" y="294" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">66.7</text>
+  <text x="650" y="294" font-size="18" fill="#087479" font-weight="600" text-anchor="end">—</text>
+  <text x="664" y="294" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="678" y="294" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">133.3</text>
+  <text x="821" y="294" font-size="18" fill="#087479" font-weight="600" text-anchor="end">66.7</text>
+  <text x="835" y="294" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="849" y="294" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">100.0</text>
+<path d="M32 307H928" stroke="#d1deed" stroke-width="1"/>
+  <text x="38" y="335" font-size="18" fill="#192d4e" font-weight="500" text-anchor="start">拔作岛</text>
+  <text x="308" y="335" font-size="18" fill="#087479" font-weight="600" text-anchor="end">116.7</text>
+  <text x="322" y="335" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="336" y="335" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">133.3</text>
+  <text x="479" y="335" font-size="18" fill="#087479" font-weight="600" text-anchor="end">133.3</text>
+  <text x="493" y="335" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="507" y="335" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">100.0</text>
+  <text x="650" y="335" font-size="18" fill="#087479" font-weight="600" text-anchor="end">83.3</text>
+  <text x="664" y="335" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="678" y="335" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">83.3</text>
+  <text x="821" y="335" font-size="18" fill="#087479" font-weight="600" text-anchor="end">33.3</text>
+  <text x="835" y="335" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="849" y="335" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">83.3</text>
+<path d="M32 348H928" stroke="#d1deed" stroke-width="1"/>
+  <text x="38" y="376" font-size="18" fill="#192d4e" font-weight="500" text-anchor="start">拔作岛2</text>
+  <text x="308" y="376" font-size="18" fill="#087479" font-weight="600" text-anchor="end">66.7</text>
+  <text x="322" y="376" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="336" y="376" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">133.3</text>
+  <text x="479" y="376" font-size="18" fill="#087479" font-weight="600" text-anchor="end">83.3</text>
+  <text x="493" y="376" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="507" y="376" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">100.0</text>
+  <text x="650" y="376" font-size="18" fill="#087479" font-weight="600" text-anchor="end">83.3</text>
+  <text x="664" y="376" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="678" y="376" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">133.3</text>
+  <text x="821" y="376" font-size="18" fill="#087479" font-weight="600" text-anchor="end">16.7</text>
+  <text x="835" y="376" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="849" y="376" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">50.0</text>
+<path d="M32 389H928" stroke="#d1deed" stroke-width="1"/>
+  <text x="38" y="417" font-size="18" fill="#192d4e" font-weight="500" text-anchor="start">樱之刻</text>
+  <text x="308" y="417" font-size="18" fill="#087479" font-weight="600" text-anchor="end">50.0</text>
+  <text x="322" y="417" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="336" y="417" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">16.7</text>
+  <text x="479" y="417" font-size="18" fill="#087479" font-weight="600" text-anchor="end">100.0</text>
+  <text x="493" y="417" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="507" y="417" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">116.7</text>
+  <text x="650" y="417" font-size="18" fill="#087479" font-weight="600" text-anchor="end">66.7</text>
+  <text x="664" y="417" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="678" y="417" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">83.3</text>
+  <text x="821" y="417" font-size="18" fill="#087479" font-weight="600" text-anchor="end">33.3</text>
+  <text x="835" y="417" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="849" y="417" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">83.3</text>
+<path d="M32 430H928" stroke="#d1deed" stroke-width="1"/>
+  <text x="38" y="458" font-size="18" fill="#192d4e" font-weight="500" text-anchor="start">SELECT OBLIGE</text>
+  <text x="308" y="458" font-size="18" fill="#087479" font-weight="600" text-anchor="end">66.7</text>
+  <text x="322" y="458" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="336" y="458" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">33.3</text>
+  <text x="479" y="458" font-size="18" fill="#087479" font-weight="600" text-anchor="end">50.0</text>
+  <text x="493" y="458" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="507" y="458" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">50.0</text>
+  <text x="650" y="458" font-size="18" fill="#087479" font-weight="600" text-anchor="end">83.3</text>
+  <text x="664" y="458" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="678" y="458" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">66.7</text>
+  <text x="821" y="458" font-size="18" fill="#087479" font-weight="600" text-anchor="end">33.3</text>
+  <text x="835" y="458" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="849" y="458" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">50.0</text>
+<path d="M32 471H928" stroke="#d1deed" stroke-width="1"/>
+  <text x="38" y="499" font-size="18" fill="#192d4e" font-weight="500" text-anchor="start">甜蜜女友3</text>
+  <text x="308" y="499" font-size="18" fill="#087479" font-weight="600" text-anchor="end">66.7</text>
+  <text x="322" y="499" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="336" y="499" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">33.3</text>
+  <text x="479" y="499" font-size="18" fill="#087479" font-weight="600" text-anchor="end">66.7</text>
+  <text x="493" y="499" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="507" y="499" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">116.7</text>
+  <text x="650" y="499" font-size="18" fill="#087479" font-weight="600" text-anchor="end">83.3</text>
+  <text x="664" y="499" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="678" y="499" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">83.3</text>
+  <text x="821" y="499" font-size="18" fill="#087479" font-weight="600" text-anchor="end">200.0</text>
+  <text x="835" y="499" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="849" y="499" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">66.7</text>
+<path d="M32 512H928" stroke="#d1deed" stroke-width="1"/>
+  <text x="38" y="540" font-size="18" fill="#192d4e" font-weight="500" text-anchor="start">年上彼女</text>
+  <text x="308" y="540" font-size="18" fill="#087479" font-weight="600" text-anchor="end">33.3</text>
+  <text x="322" y="540" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="336" y="540" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">16.7</text>
+  <text x="479" y="540" font-size="18" fill="#087479" font-weight="600" text-anchor="end">33.3</text>
+  <text x="493" y="540" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="507" y="540" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">50.0</text>
+  <text x="650" y="540" font-size="18" fill="#087479" font-weight="600" text-anchor="end">66.7</text>
+  <text x="664" y="540" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="678" y="540" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">83.3</text>
+  <text x="821" y="540" font-size="18" fill="#087479" font-weight="600" text-anchor="end">50.0</text>
+  <text x="835" y="540" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="849" y="540" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">66.7</text>
+<path d="M32 553H928" stroke="#d1deed" stroke-width="1"/>
+  <text x="38" y="581" font-size="18" fill="#192d4e" font-weight="500" text-anchor="start">ATRI</text>
+  <text x="308" y="581" font-size="18" fill="#087479" font-weight="600" text-anchor="end">66.7</text>
+  <text x="322" y="581" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="336" y="581" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">16.7</text>
+  <text x="479" y="581" font-size="18" fill="#087479" font-weight="600" text-anchor="end">66.7</text>
+  <text x="493" y="581" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="507" y="581" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">50.0</text>
+  <text x="650" y="581" font-size="18" fill="#087479" font-weight="600" text-anchor="end">83.3</text>
+  <text x="664" y="581" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="678" y="581" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">50.0</text>
+  <text x="821" y="581" font-size="18" fill="#087479" font-weight="600" text-anchor="end">66.7</text>
+  <text x="835" y="581" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="849" y="581" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">50.0</text>
+<path d="M32 594H928" stroke="#d1deed" stroke-width="1"/>
+  <text x="38" y="624" font-size="17" fill="#425775" font-weight="500" text-anchor="start">以下两作仅 Rev3294 增补配置，单列参考</text>
+  <text x="38" y="659" font-size="18" fill="#192d4e" font-weight="500" text-anchor="start">变态监狱</text>
+  <text x="308" y="659" font-size="18" fill="#087479" font-weight="600" text-anchor="end">50.0</text>
+  <text x="322" y="659" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="336" y="659" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">100.0</text>
+  <text x="479" y="659" font-size="18" fill="#087479" font-weight="600" text-anchor="end">50.0</text>
+  <text x="493" y="659" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="507" y="659" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">83.3</text>
+  <text x="650" y="659" font-size="18" fill="#087479" font-weight="600" text-anchor="end">100.0</text>
+  <text x="664" y="659" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="678" y="659" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">66.7</text>
+  <text x="821" y="659" font-size="18" fill="#087479" font-weight="600" text-anchor="end">33.3</text>
+  <text x="835" y="659" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="849" y="659" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">66.7</text>
+<path d="M32 672H928" stroke="#d1deed" stroke-width="1"/>
+  <text x="38" y="700" font-size="18" fill="#192d4e" font-weight="500" text-anchor="start">年下彼女</text>
+  <text x="308" y="700" font-size="18" fill="#087479" font-weight="600" text-anchor="end">66.7</text>
+  <text x="322" y="700" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="336" y="700" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">16.7</text>
+  <text x="479" y="700" font-size="18" fill="#087479" font-weight="600" text-anchor="end">16.7</text>
+  <text x="493" y="700" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="507" y="700" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">33.3</text>
+  <text x="650" y="700" font-size="18" fill="#087479" font-weight="600" text-anchor="end">83.3</text>
+  <text x="664" y="700" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="678" y="700" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">66.7</text>
+  <text x="821" y="700" font-size="18" fill="#087479" font-weight="600" text-anchor="end">33.3</text>
+  <text x="835" y="700" font-size="16" fill="#425775" font-weight="400" text-anchor="middle">/</text>
+  <text x="849" y="700" font-size="18" fill="#6955a5" font-weight="600" text-anchor="start">50.0</text>
+  <text x="38" y="740" font-size="16" fill="#425775" font-weight="400" text-anchor="start">数值越小，单次停顿越短。破折号表示该项没有计时。</text>
+</g>
+</svg>

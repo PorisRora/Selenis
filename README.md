@@ -8,9 +8,9 @@
   <p><strong>在 Android 上玩 Artemis 视觉小说</strong></p>
   <p>
     <a href="https://github.com/PorisRora/Selenis/actions/workflows/ci.yml"><img src="https://github.com/PorisRora/Selenis/actions/workflows/ci.yml/badge.svg?branch=main" alt="GitHub Actions 持续集成"></a>
-    <a href="https://github.com/PorisRora/Selenis/releases/latest"><img src="https://img.shields.io/github/v/release/PorisRora/Selenis?label=release&amp;color=526498" alt="最新正式版"></a>
+    <a href="https://github.com/PorisRora/Selenis/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/release-v1.0.0-526498" alt="Selenis v1.0.0"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-66768f" alt="GPL-3.0-or-later"></a>
-    <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-2021-b46d48?logo=rust&amp;logoColor=white" alt="Rust 2021"></a>
+    <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-b46d48?logo=rust&amp;logoColor=white" alt="Rust"></a>
     <img src="https://img.shields.io/badge/Android-9%2B%20ARM64-526498" alt="Android 9+ ARM64">
   </p>
   <p>
@@ -30,11 +30,21 @@
 
 **Selenis（素月）** 是开源的 Artemis 兼容播放器。在 Android 上打开游戏目录，使用作品自带的菜单、回看、语音和动态立绘。安装包已内置 [Serica](https://github.com/PorisRora/Serica)，请自行准备有权使用的游戏文件。
 
-## 1.0.0 · 用手机打开 PC 版游戏
+## 1.0.0 · 用手机打开 Artemis 的 PC 版游戏
 
-相较 [v0.1.3](https://github.com/PorisRora/Selenis/releases/tag/v0.1.3)，这一版用 Rust 重写了播放器内核，保留原应用包名和存档位置。
+**一些在 Android 上启动就退回游戏库的 PC 版作品，现在选中原目录就能进游戏。** Selenis 会检查作品自带的 Windows 配置与菜单图片。满足条件时，自动在内存中补上 Android 需要的资源映射。无需另找补表文件，也不会改写游戏原包或存档路径。
 
-- **原包直接打开**　部分作品缺少 Android 菜单资源时，播放器能自动选用游戏附带的 PC 界面，无需手工改表。两套配置都声明的影片也可从 PC 目录播放。
+| 原包实测 | Android 官核 Rev3294 | Selenis 自动处理 |
+| --- | --- | --- |
+| 《变态监狱》缺整套 Android 配置 | 启动后返回游戏库 | 借用 Windows 主表和语言表，以 1600 × 900 进入正文 |
+| 《年下彼女》有配置却缺界面目录 | 启动后返回游戏库 | 保留 Android 配置，改用 PC 菜单图片，以 1280 × 720 进入正文 |
+
+两作都在 PC 上的 MuMu 模拟器验证过菜单和存读档。已有可用配置优先。若游戏本身缺少必要素材，播放器无法凭空补齐。[自动选择的条件](crates/selenis-content/README.md#android-自动选用-pc-界面)
+
+### 画面、操作与进度
+
+本版用 Rust 重写播放器内核，保留原应用包名和存档位置。
+
 - **PC 画面特效**　把支持的 PC 着色器转成手机能运行的程序。双向模糊、透明遮罩和多纹理混合都做过[实际绘制对照](docs/COMPARISON.md#pc-effects)。
 - **触摸和回看**　修复设置页刷新示例文字时漏点、点按跳过影片时误触下层按钮，以及读档时短暂重现旧菜单的问题。
 - **继续上次进度**　标准存档缺少缩略图时仍可尝试恢复。大图和角色模型提前准备，连续存档时可复用未变的场景、历史文字和同尺寸缩略图。
@@ -74,40 +84,101 @@
 
 </details>
 
-## 选哪种存档模式？
+## 从官核接着玩，还能换回去吗？
+
+在 **PC 上的 MuMu Android 15 模拟器**中，开发期测过的 13 款样本都完成了往返验证。Selenis 写出的进度交给官核 Rev3294 后能继续玩。官核另存的新进度也能带回 Selenis，重启后读档、续点。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/transfer-dark.svg">
+    <img src="docs/brand/transfer-light.svg" width="100%" alt="Selenis 新建并覆盖，官核读回、推进并另存，Selenis 从新进程读回并推进。11 款双方直接使用原包，2 款仅官核补配置。">
+  </picture>
+</p>
+
+- **保留原进度。** 默认隔离存档，先导入副本再试。导入时检查备份索引和文件冲突。每次切换播放器前，建议整组备份并退出当前游戏。
+- **恢复更多画面状态。** Selenis 保留标准 BOWS 数据。普通存档的 `SR01` 补充区段还会记录当前和待发布的场景、角色状态与时钟。官核读回时使用标准部分。来回切换可以续玩，过渡动画的起点有时会不同。
+- **减少重复写档工作。** 复用未变的场景、历史文字和符合条件的缩略图。11 款同条件原包中，覆盖时最长停顿的中位数为 **33.3 ms**，官核为 **66.7 ms**。首次新存可配对的 10 款中，两端中位数均为 **83.3 ms**。[测量条件](docs/COMPARISON.md#save-roundtrip)
+
+### 选哪种存档模式？
 
 | 模式 | 存放位置 | 适合 |
 | --- | --- | --- |
 | **隔离存档**（默认） | 应用私有目录 | 初次游玩。可手动导入原版进度，也能整组导出备份。 |
-| **官核共享** | 游戏的原存档目录 | 与原版播放器共用进度。需要可写目录和相应文件权限。 |
+| **官核共享** | 已授权的游戏根目录 | 与原版播放器共用进度。需要可写目录和相应文件权限。 |
 
-切换模式不会自动合并进度。迁移时请复制完整存档目录，部分游戏还依赖缩略图和 `saveg.dat` 等配套文件。
+共享模式只读写游戏根目录。其他子目录里的进度可以手动导入隔离存档。切换模式不会自动合并进度。迁移时请复制完整存档目录，部分游戏还依赖缩略图和 `saveg.dat` 等配套文件。
 
-## 与 Artemis Rev3294 同机对照
+## 与 Android 官核 Rev3294 对照
 
-**从原包到存档互读。** 开发期抽测的 13 款游戏，Selenis 都能从原包进入正文。Rev3294 直接进入 11 款，《变态监狱》《年下彼女》需要额外配置。两边随后都能读回对方写的进度并继续推进。其中 3 款各走完一条剧情路线。
+**测试环境为 PC 上的 MuMu 模拟器**，Android 15，ARM64 转译，2 个虚拟 CPU，1280 × 720，60 Hz。以下为发布前的开发版记录。正式版还需在实体手机上验证功耗、温升和高刷新率。
 
-下面统计操作中**相邻两帧之间最长的停顿**，完整操作可能持续更久。数据来自 0.2.1 开发版与 Rev3294 在同一台 MuMu Android 15 上的对照。1.0.0 未在实体手机上重测这组数据。
+### 《拔作岛》两作的内存差距
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/memory-dark.svg">
+    <img src="docs/brand/memory-light.svg" width="100%" alt="按正文场景首笔进程 PSS，《拔作岛》为 450 对 1147 MiB，《拔作岛2》为 557 对 2765 MiB。">
+  </picture>
+</p>
+
+本篇少约 **697 MiB**，第二作少约 **2.16 GiB**。两作在所测正文窗口里，双方都呈现 **60 FPS**。第二作仍在后台解码，这组数字只代表当时的进程内存。
+
+Selenis 会回收可以从原包重新读取的闲置大图。仍在显示、转场或等待发布的资源继续保留。读档、存档或回看重建期间会暂停回收。[图像缓存规则](docs/PLAYER.md#图片缓存)
+
+### 13 款游戏，逐款看设置和存档
+
+Selenis 在 **13 款原包**中都进入了正文。逐款检查了设置切页、常用按钮、音频计数、存读档和退出。《常轨脱离》《年上彼女》《ATRI》各走完一条剧情路线。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/games-dark.svg">
+    <img src="docs/brand/games-light.svg" width="100%" alt="13 款逐作对照，左侧 Selenis，右侧 Rev3294。11 款同条件原包中，覆盖存档时 9 款 Selenis 的峰值较低。首次打开设置能配对的 10 款中，7 款官核较低。">
+  </picture>
+</p>
+
+统计的是操作时**相邻两帧之间最长的停顿**，完整操作可能更久。可直接对照的 11 款中，覆盖存档有 **9 款** Selenis 停顿更短。打开设置有 10 款计时完整，其中 **7 款**官核停顿更短。
+
+[放大查看](docs/brand/games-light.svg)　·　[逐作查看帧率、CPU、内存、读写和续点记录](docs/COMPARISON.md#all-games)　·　[查看 26 行原始精度数据](docs/game-results.csv)
+
+### 同一份存档，重新启动后读取
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/load-dark.svg">
-    <img src="docs/brand/load-light.svg" width="100%" alt="读 01 槽时最长呈现间隔，拔作岛 2 为 166.7 与 466.7 毫秒，ATRI 为 800 与 1,000 毫秒。">
+    <img src="docs/brand/load-light.svg" width="100%" alt="同一 01 槽读档时最长呈现间隔，拔作岛 2 为 166.7 与 466.7 毫秒，ATRI 为 800 与 1000 毫秒。">
   </picture>
 </p>
 
-**《拔作岛2》同档读回，最长停顿的中位数短了 300 毫秒。** Selenis 测了 4 次，Rev3294 测了 3 次。两张图的其余项目每侧各测一次，横轴刻度各自独立。
+另做同档对照时，《拔作岛2》最长停顿的中位数短了 **300 ms**，两边分别测了 4 次与 3 次。《ATRI》每侧一次，双方仍有明显停顿。
+
+<details>
+<summary>查看后续专项复测 · 菜单、同槽覆盖和双人动态立绘</summary>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/menus-dark.svg">
-    <img src="docs/brand/menus-light.svg" width="100%" alt="甜蜜女友3 打开 SAVE 时为 33.3 与 116.7 毫秒，打开设置同为 50 毫秒，切到声音页时为 50 和 16.7 毫秒。">
+    <img src="docs/brand/menus-light.svg" width="100%" alt="后续专项复测中，甜蜜女友3 打开 SAVE 为 33.3 对 116.7 毫秒，切到声音页为 50 对 16.7 毫秒。">
   </picture>
 </p>
 
-在《甜蜜女友3》中，Selenis 打开 SAVE 页时停顿更短，Rev3294 切到声音页时更快。另一组双人立绘同档采样中，两边都保持 **60.0 Hz**。Selenis 的进程内存少 **71.7 MiB**，渲染线程 CPU 高 **3.16 个百分点**。
+这组数据来自独立复测，和 13 款同轮结果分开列出。《甜蜜女友3》打开 SAVE 时 Selenis 停顿更短，切换到声音页时官核停顿更短。双方覆盖同一场景的 02 槽，停顿分别为 **33.3 ms 和 66.7 ms**。
 
-[查看双向存档流程、CPU、内存和画面还原结果 →](docs/COMPARISON.md)
+双人动态立绘另按同一快存采样。两边都呈现 60 FPS，Selenis 的进程内存中位数少 **71.7 MiB**，渲染线程 CPU 中位数高 **3.17 个百分点**。[专项对照方法](docs/COMPARISON.md#focused)
+
+</details>
+
+## 两套播放器的技术栈
+
+| 环节 | Android 官核 Rev3294 | Selenis 1.0.0 |
+| --- | --- | --- |
+| 游戏脚本 | C++ 运行时、Lua 5.1 | Rust 运行时，通过 `mlua` 执行 Lua 5.1 |
+| 图层和画面 | 原生舞台、EGL 与 OpenGL ES | Rust 管理当前画面和待发布图层，`glow` 调用 GLES，可转换部分 PC 着色器 |
+| 动态立绘 | 引擎内的 E-mote 播放器 | 按需加载 [Serica](https://github.com/PorisRora/Serica)，可共享模型，分开维护角色动作 |
+| 图片和文字 | libpng、FreeType | `png`、`zune-jpeg`、`ttf-parser`、`ab_glyph_rasterizer` |
+| 音频和影片 | 可见 Oboe、Vorbis、Theora 等组件 | AAudio 输出，`lewton`、`hound` 读音频，FFmpeg 处理图层影片，支持系统全屏播放 |
+| 存读档 | BOWS 存档、脚本状态与槽位文件 | 兼容标准存档，按需附加恢复数据，`zlib-rs` 压缩，写入失败可回滚 |
+
+官核列只列已辨认的组件和行为。下面以菜单遮挡为例，说明 Selenis 如何减少绘制，同时保留每一拍的动作更新。[逐层实现与适用条件](docs/COMPARISON.md#stack)
 
 ## 打开菜单后，角色还需要重画吗？
 
