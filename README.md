@@ -6,17 +6,40 @@
 </p>
 <div align="center">
   <p><strong>在 Android 上玩 Artemis 视觉小说</strong></p>
-  <p>Android 9+　·　ARM64　·　内置 <a href="https://github.com/PorisRora/Serica">Serica</a></p>
-  <p><a href="https://github.com/PorisRora/Selenis/releases/download/v1.0.0/Selenis-player-arm64.apk"><img src="docs/brand/download.svg" width="236" alt="下载 Selenis 1.0.0 安卓安装包"></a></p>
-  <p><a href="https://github.com/PorisRora/Selenis/releases/tag/v1.0.0">更新说明</a>　·　<a href="https://github.com/PorisRora/Selenis/releases/download/v1.0.0/SHA256SUMS.txt">校验和</a>　·　<a href="docs/COMPARISON.md">官核对比</a>　·　<a href="android/HOST.md">宿主接入</a></p>
+  <p>
+    <a href="https://github.com/PorisRora/Selenis/actions/workflows/ci.yml"><img src="https://github.com/PorisRora/Selenis/actions/workflows/ci.yml/badge.svg?branch=main" alt="GitHub Actions 持续集成"></a>
+    <a href="https://github.com/PorisRora/Selenis/releases/latest"><img src="https://img.shields.io/github/v/release/PorisRora/Selenis?label=release&amp;color=526498" alt="最新正式版"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-66768f" alt="GPL-3.0-or-later"></a>
+    <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-2021-b46d48?logo=rust&amp;logoColor=white" alt="Rust 2021"></a>
+    <img src="https://img.shields.io/badge/Android-9%2B%20ARM64-526498" alt="Android 9+ ARM64">
+  </p>
+  <p>
+    <a href="https://github.com/PorisRora/Selenis/releases/download/v1.0.0/Selenis-player-arm64.apk"><img src="docs/brand/download.svg" width="252" alt="Android ARM64 安装包 v1.0.0"></a>
+    <a href="android/HOST.md"><img src="docs/brand/integrate.svg" width="164" alt="开发者接入指南"></a>
+    <a href="https://github.com/PorisRora/Selenis/releases/tag/v1.0.0"><img src="docs/brand/notes.svg" width="164" alt="1.0.0 发布说明"></a>
+  </p>
+  <p><a href="docs/COMPARISON.md">Artemis 运行对照</a>　·　<a href="https://github.com/PorisRora/Selenis/releases/download/v1.0.0/SHA256SUMS.txt">SHA-256</a>　·　<a href="https://github.com/PorisRora/Selenis/issues">问题反馈</a></p>
 </div>
 
 <p align="center">
-  <a href="docs/screens/moon.png"><img src="docs/screens/moon.png" width="49%" alt="月白主题，横屏启动器"></a>
-  <a href="docs/screens/iris.png"><img src="docs/screens/iris.png" width="49%" alt="星雾主题，横屏启动器"></a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screens/iris.png">
+    <img src="docs/screens/moon.png" width="100%" alt="Selenis 的横屏启动器，底部直接选择文件夹、游戏库、存档和设置。">
+  </picture>
 </p>
 
-**Selenis（素月）** 是开源的 Artemis 兼容播放器。在手机上使用游戏原有的菜单、语音、回看和 E-mote 动态立绘。请自行准备有权使用的游戏文件。
+**Selenis（素月）** 是开源的 Artemis 兼容播放器。在 Android 上打开游戏目录，使用作品自带的菜单、回看、语音和动态立绘。安装包已内置 [Serica](https://github.com/PorisRora/Serica)，请自行准备有权使用的游戏文件。
+
+## 1.0.0 · 用手机打开 PC 版游戏
+
+相较 [v0.1.3](https://github.com/PorisRora/Selenis/releases/tag/v0.1.3)，这一版用 Rust 重写了播放器内核，保留原应用包名和存档位置。
+
+- **原包直接打开**　部分作品缺少 Android 菜单资源时，播放器能自动选用游戏附带的 PC 界面，无需手工改表。两套配置都声明的影片也可从 PC 目录播放。
+- **PC 画面特效**　把支持的 PC 着色器转成手机能运行的程序。双向模糊、透明遮罩和多纹理混合都做过[实际绘制对照](docs/COMPARISON.md#pc-effects)。
+- **触摸和回看**　修复设置页刷新示例文字时漏点、点按跳过影片时误触下层按钮，以及读档时短暂重现旧菜单的问题。
+- **继续上次进度**　标准存档缺少缩略图时仍可尝试恢复。大图和角色模型提前准备，连续存档时可复用未变的场景、历史文字和同尺寸缩略图。
+
+[完整更新记录](CHANGELOG.md) · [兼容范围](docs/PLAYER.md) · [着色器支持列表](docs/HLSL.md)
 
 ## 开始游戏
 
@@ -27,16 +50,27 @@
 > [!TIP]
 > **从旧版升级时请保留原应用。** 先在「存档」里导出备份，再用同一签名的 APK 覆盖安装。卸载应用会清除应用内的隔离存档。
 
-<details>
-<summary>查看竖屏布局、主题与帧率设置</summary>
+## 四种外观，横竖屏都能用
 
 <p align="center">
-  <a href="docs/screens/portrait.png"><img width="31%" src="docs/screens/portrait.png" alt="竖屏启动器"></a>
-  <a href="docs/screens/themes.png"><img width="31%" src="docs/screens/themes.png" alt="外观设置中的四款主题与动效选项"></a>
-  <a href="docs/screens/playback.png"><img width="31%" src="docs/screens/playback.png" alt="播放设置中的帧率上限与动态立绘开关"></a>
+  <a href="docs/screens/themes.png"><img width="24%" src="docs/screens/themes.png" alt="月白主题"></a>
+  <a href="docs/screens/aurora.png"><img width="24%" src="docs/screens/aurora.png" alt="极光主题"></a>
+  <a href="docs/screens/iris-settings.png"><img width="24%" src="docs/screens/iris-settings.png" alt="星雾主题"></a>
+  <a href="docs/screens/gold.png"><img width="24%" src="docs/screens/gold.png" alt="曜黑主题"></a>
+  <br>
+  <sub>月白　·　极光　·　星雾　·　曜黑</sub>
 </p>
 
-在「设置 → 外观」选择月白、极光、星雾或曜黑。在「设置 → 播放」可以让帧率跟随系统，或选择 30、60、90、120 FPS 上限。实际帧率取决于设备与游戏内容。
+在 **设置 → 外观** 选择主题和动效强度。在 **设置 → 播放** 让帧率跟随系统，或选 30、60、90、120 FPS 上限。实际帧率取决于设备和游戏内容。
+
+<details>
+<summary>查看启动器、播放设置和横屏布局</summary>
+
+<p align="center">
+  <a href="docs/screens/portrait.png"><img width="22%" src="docs/screens/portrait.png" alt="竖屏启动器"></a>
+  <a href="docs/screens/playback.png"><img width="22%" src="docs/screens/playback.png" alt="竖屏帧率和动态立绘选项"></a>
+  <a href="docs/screens/wide-settings.png"><img width="53%" src="docs/screens/wide-settings.png" alt="横屏播放选项"></a>
+</p>
 
 </details>
 
@@ -49,33 +83,31 @@
 
 切换模式不会自动合并进度。迁移时请复制完整存档目录，部分游戏还依赖缩略图和 `saveg.dat` 等配套文件。
 
-## 1.0.0 有什么变化？
+## 与 Artemis Rev3294 同机对照
 
-相较 [v0.1.3](https://github.com/PorisRora/Selenis/releases/tag/v0.1.3)，播放器内核已用 Rust 重写，保留原应用包名和存档位置。
+**从原包到存档互读。** 开发期抽测的 13 款游戏，Selenis 都能从原包进入正文。Rev3294 直接进入 11 款，《变态监狱》《年下彼女》需要额外配置。两边随后都能读回对方写的进度并继续推进。其中 3 款各走完一条剧情路线。
 
-- **游戏兼容**　部分 PC 版缺少 Android 菜单资源时，可自动选用游戏自带的 PC 界面。启动检查通过仍需以游戏实际运行为准。
-- **播放与操作**　改进高刷新率屏幕支持，修复设置页漏点、跳过影片误触和回看后画面恢复问题。
-- **画面特效**　支持将一部分 PC 着色器转换为手机可运行的程序，包括双向模糊、透明遮罩和指定纹理槽位。开发期 73 种去重后的样本均在 Android 模拟器上验证了实际效果。[画面对照](docs/COMPARISON.md#pc-effects)
-- **加载与存档**　改进大图和角色模型加载，减少连续保存时的重复编码。读取标准存档时允许缺少槽位缩略图。
+下面统计操作中**相邻两帧之间最长的停顿**，完整操作可能持续更久。数据来自 0.2.1 开发版与 Rev3294 在同一台 MuMu Android 15 上的对照。1.0.0 未在实体手机上重测这组数据。
 
-[完整变更](CHANGELOG.md) · [播放与存档边界](docs/PLAYER.md) · [着色器支持范围](docs/HLSL.md)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/load-dark.svg">
+    <img src="docs/brand/load-light.svg" width="100%" alt="读 01 槽时最长呈现间隔，拔作岛 2 为 166.7 与 466.7 毫秒，ATRI 为 800 与 1,000 毫秒。">
+  </picture>
+</p>
 
-## 在同一台设备上，与 Artemis Rev3294 对照
+**《拔作岛2》同档读回，最长停顿的中位数短了 300 毫秒。** Selenis 测了 4 次，Rev3294 测了 3 次。两张图的其余项目每侧各测一次，横轴刻度各自独立。
 
-开发期抽测 13 款游戏，Selenis 全部能从原包进入正文。对照端 11 款可直接进入，另 2 款补充配置后完成存档互读。选取其中 3 款，各走完一条剧情路线。
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/menus-dark.svg">
+    <img src="docs/brand/menus-light.svg" width="100%" alt="甜蜜女友3 打开 SAVE 时为 33.3 与 116.7 毫秒，打开设置同为 50 毫秒，切到声音页时为 50 和 16.7 毫秒。">
+  </picture>
+</p>
 
-**读《拔作岛2》的同一份存档时，最长画面停顿的中位数短了 300 毫秒。** 切换《甜蜜女友3》的声音页时，Selenis 多停了约 33 毫秒。
+在《甜蜜女友3》中，Selenis 打开 SAVE 页时停顿更短，Rev3294 切到声音页时更快。另一组双人立绘同档采样中，两边都保持 **60.0 Hz**。Selenis 的进程内存少 **71.7 MiB**，渲染线程 CPU 高 **3.16 个百分点**。
 
-下表记录操作期间**相邻画面的最长呈现间隔**。数据来自 0.2.1 各开发版与 Rev3294 在同一台 MuMu Android 15 上的测试。首行分别取 4 次和 3 次的中位数，其余每侧各一次。
-
-| 操作 | Selenis | Rev3294 |
-| --- | ---: | ---: |
-| 《拔作岛2》读取同一 01 槽 | **166.7 ms** | 466.7 ms |
-| 《甜蜜女友3》打开设置 | 50.0 ms | 50.0 ms |
-| 《甜蜜女友3》切到声音页 | 50.0 ms | **16.7 ms** |
-| 《常轨脱离》打开 SAVE 页 | **33.3 ms** | 50.0 ms |
-
-读回《ATRI》同一份 02 槽时，两张相隔约 22 秒的截图中，角色横坐标均与 Rev3294 一致。画面停顿与完整读档用时须分开看。1.0.0 未在实体手机上重跑这组对照。[测试口径与更多结果 →](docs/COMPARISON.md)
+[查看双向存档流程、CPU、内存和画面还原结果 →](docs/COMPARISON.md)
 
 ## 打开菜单后，角色还需要重画吗？
 
@@ -101,12 +133,14 @@ Selenis 从完整画布开始，把前景中确定不透明的区域一块块减
 
 ## 给开发者
 
-把 [Android 宿主包](https://github.com/PorisRora/Selenis/releases/download/v1.0.0/selenis-v1.0.0-android-arm64-jniLibs.zip) 中的 Java、R8 规则和原生库整组更新。旧版 C++ 的 `libserica.so` 与新版接口不兼容。详见[第三方接入](android/HOST.md)。
+**接入 Android，直接用成品即可。** 下载 [Android 宿主包](https://github.com/PorisRora/Selenis/releases/download/v1.0.0/selenis-v1.0.0-android-arm64-jniLibs.zip)，按[第三方接入指南](android/HOST.md)合入 Java、资源、清单和 R8 规则。包内已经配好 7 个 ARM64 动态库，不用下载 Rust 工具链，也不用另编 Serica。
+
+Selenis 在运行时加载 `libserica.so`，检查 `serica_rust_v1` 的入口和能力位。只播放不含 E-mote 的作品时可以省略该库。包含 E-mote 模型时请使用配套版本。
 
 <details>
 <summary>从源码构建 · Rust、Android 与 FFmpeg</summary>
 
-在 Linux 或 WSL 下，将两个仓库按以下目录名并列检出。Selenis 编译时读取 Serica 的公开 ABI 定义，两个动态库分别构建。完整图形测试需要 Mesa、EGL 和 GLES。
+仅当需要自行编译播放器时才需准备下面的源码目录。Rust 编译器从 `Serica-Rust/crates/serica-abi` 读取函数表和类型定义，部分离屏测试还引用该仓的测试工具。构建播放器时可以直接使用[预编译的 Serica 动态库](https://github.com/PorisRora/Serica/releases/download/v1.0.0/libserica.so)，无需再次编译它。完整图形测试需要 Mesa、EGL 和 GLES。
 
 ```sh
 git clone --branch v1.0.0 --depth 1 https://github.com/PorisRora/Serica.git Serica-Rust
@@ -115,7 +149,7 @@ cd Selenis-Rust
 bash tools/cargo.sh test --workspace --locked --all-targets --all-features
 ```
 
-Android 构建还需要 JDK 17、Android SDK、NDK r28、Rust 的 `aarch64-linux-android` 目标和配套的 FFmpeg 头文件与动态库。参阅 [Android 构建说明](android/README.md) 和 [FFmpeg 对应源码](https://github.com/PorisRora/Selenis/releases/download/v1.0.0/selenis-v1.0.0-lgpl-corresponding-source.zip)。
+装配 APK 时可以传入 `--serica /path/to/libserica.so`。Android 构建还需要 JDK 17、Android SDK、NDK r28、Rust 的 `aarch64-linux-android` 目标和配套的 FFmpeg 头文件与动态库。参阅 [Android 构建说明](android/README.md) 和 [FFmpeg 对应源码](https://github.com/PorisRora/Selenis/releases/download/v1.0.0/selenis-v1.0.0-lgpl-corresponding-source.zip)。
 
 [资源与存档](crates/selenis-content/README.md) · [Lua 与图层](crates/selenis-runtime/README.md) · [音频与影片](crates/selenis-media/README.md) · [构建与测试](CONTRIBUTING.md)
 

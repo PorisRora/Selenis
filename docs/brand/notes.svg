@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="164" height="58" viewBox="0 0 164 58" role="img" aria-label="版本说明">
+  <title>版本说明</title>
+  <defs>
+    <linearGradient id="wash" x1="0" x2="1" y2=".5"><stop stop-color="#f1f7ff"/><stop offset="1" stop-color="#e9e9fa"/></linearGradient>
+    <clipPath id="round"><rect x="1.5" y="2" width="161" height="54" rx="16"/></clipPath>
+  </defs>
+  <g clip-path="url(#round)">
+    <rect width="164" height="58" fill="url(#wash)"/>
+    <g transform="translate(29 29)" fill="none" stroke="#435888" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><path d="M-10-8h6q4 0 4 3q0-3 4-3h6V7H4q-4 0-4 3q0-3-4-3h-6zM0-4V9"/></g>
+    <text font-size="18" font-weight="600" x="93" y="35.1" text-anchor="middle" fill="#263b61" font-family="system-ui,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">版本说明</text>
+  </g>
+  <rect x="1.5" y="2" width="161" height="54" rx="16" stroke="#a9b9d5" stroke-width="1.1" fill="none"/>
+</svg>

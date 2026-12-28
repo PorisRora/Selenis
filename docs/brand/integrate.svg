@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="164" height="58" viewBox="0 0 164 58" role="img" aria-label="宿主接入">
+  <title>宿主接入</title>
+  <defs>
+    <linearGradient id="wash" x1="0" x2="1" y2=".5"><stop stop-color="#f1f7ff"/><stop offset="1" stop-color="#e9e9fa"/></linearGradient>
+    <clipPath id="round"><rect x="1.5" y="2" width="161" height="54" rx="16"/></clipPath>
+  </defs>
+  <g clip-path="url(#round)">
+    <rect width="164" height="58" fill="url(#wash)"/>
+    <g transform="translate(29 29)" fill="none" stroke="#435888" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><path d="M-6-6l-6 6 6 6M6-6l6 6-6 6M2-9l-4 18"/></g>
+    <text font-size="18" font-weight="600" x="93" y="35.1" text-anchor="middle" fill="#263b61" font-family="system-ui,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">宿主接入</text>
+  </g>
+  <rect x="1.5" y="2" width="161" height="54" rx="16" stroke="#a9b9d5" stroke-width="1.1" fill="none"/>
+</svg>
